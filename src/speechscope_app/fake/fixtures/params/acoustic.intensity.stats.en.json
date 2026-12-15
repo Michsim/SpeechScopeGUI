@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.intensity.stats",
-  "version": "2.0",
+  "version": "3.0",
   "tasks": [
     "reading",
     "spontaneous"
@@ -19,18 +19,53 @@
   "outputs": {
     "median": "Median of relative intensity in voiced speech (dB)",
     "mean": "Mean of relative intensity in voiced speech (dB)",
-    "std": "Standard deviation of relative intensity in voiced speech (dB)",
+    "std": "Robust standard deviation of relative intensity in voiced speech, 1.4826 × MAD (dB)",
     "kurt": "Kurtosis of relative intensity in voiced speech (-)",
     "voiced_fraction": "Share of voiced frames in the analysed signal (0–1)"
   },
   "params": {
     "envelope": {
-      "default": "praat",
+      "default": "exponential",
       "type": "str",
-      "description": "Intensity envelope: praat (Kaiser window 3.2/min_pitch, step timestep) or moving_average (running mean over window_duration per sample, version 1.0)",
+      "description": "Intensity envelope: exponential (zero-phase exponential smoothing over smoothing, per sample, after resampling and high-pass filtering), praat (Kaiser window 3.2/min_pitch, step timestep, version 2.0) or moving_average (running mean over window_duration per sample, version 1.0)",
       "choices": [
+        "exponential",
         "praat",
         "moving_average"
+      ]
+    },
+    "smoothing": {
+      "default": 0.02,
+      "type": "float",
+      "description": "Smoothing length of the exponential envelope (s); alpha = 2/(N+1)",
+      "gt": 0
+    },
+    "highpass": {
+      "default": 60.0,
+      "type": "float",
+      "description": "High-pass cutoff applied before the exponential envelope (Hz); 0 = no filter",
+      "ge": 0
+    },
+    "highpass_order": {
+      "default": 4,
+      "type": "int",
+      "description": "High-pass filter order (Butterworth)",
+      "ge": 1,
+      "le": 8
+    },
+    "analysis_fs": {
+      "default": 16000,
+      "type": "int",
+      "description": "Sampling rate for the exponential envelope (Hz); 0 = no resampling",
+      "ge": 0
+    },
+    "std_method": {
+      "default": "robust",
+      "type": "str",
+      "description": "Standard deviation: robust (1.4826 × MAD) or classic (versions 1.0 and 2.0)",
+      "choices": [
+        "robust",
+        "classic"
       ]
     },
     "min_pitch": {

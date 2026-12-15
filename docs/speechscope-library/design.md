@@ -346,7 +346,7 @@ Smlouva `--progress-json` beze změny podle CLAUDE.md.
 |---|---|---|---|
 | `cpp` | `acoustic.quality.cpp` | všechny kromě ddk | segments (volitelně) |
 | `f0` | `acoustic.pitch.f0` | spontaneous, reading (fonace má `acoustic.pitch.phonation`) | segments (volitelně) |
-| `int_pauses` | `acoustic.intensity.stats` (od 2.0 znělé rámce podle SWIPE, bez segmentace), `acoustic.pauses.all` | spontaneous, reading | segments jen pro pauzy a volitelný VAD |
+| `int_pauses` | `acoustic.intensity.stats` (od 2.0 znělé rámce podle SWIPE, bez segmentace; od 3.0 horní propust 60 Hz, exponenciální obálka 20 ms a robustní std), `acoustic.pauses.all` | spontaneous, reading | segments jen pro pauzy a volitelný VAD |
 | `timing` (notebook) | `acoustic.pauses.silent.median` (DPI), `acoustic.pauses.breath.median` (DBI), `acoustic.timing.rhythm` (VSDR, STE, ΔSSR), `acoustic.respiration.rate` (RSR, `rate_of_speech_respiration`) | spontaneous, reading | segments, jen čtyři třídy conformeru |
 | `ltas` | `acoustic.spectral.ltas` | všechny kromě ddk | segments (volitelně) |
 | `mfcc` | `acoustic.spectral.mfcc` | všechny kromě ddk | segments (volitelně) |
@@ -417,13 +417,16 @@ Proto `speechscope segment` není zvláštní režim výpočtu. Je to jen
 předplnění cache, po kterém `extract` běží bez modelu:
 
 ```bash
-speechscope segment data\ --model pyannote --cut-audio --work-dir work\
+speechscope segment data\ --model conformer --cut-audio --work-dir work\
 speechscope transcribe data\ --language cs --work-dir work\
 speechscope extract data\ --task spontaneous --vad --work-dir work\ --out out\spontaneous.csv
 ```
 
 Kdo napíše rovnou třetí řádek, dostane úplně stejný výsledek. Segmentace
-se spočítá cestou a uloží se do stejné složky.
+se spočítá cestou a uloží se do stejné složky: výchozí `segments.model=auto`
+vezme ruční labely nebo cokoli z pracovní složky a bez nich spočítá
+conformer. S jiným modelem v prvním řádku (`--model pyannote`) si `auto`
+vezme jeho výsledek; rozdíl je pak v tom, že pyannote nemá čtyři třídy.
 
 ### Rozvržení pracovní složky
 

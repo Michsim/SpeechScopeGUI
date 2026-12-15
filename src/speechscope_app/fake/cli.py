@@ -648,7 +648,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("segment")
     _add_batch_options(p)
-    p.add_argument("--model", default="auto")
+    p.add_argument("--model", default="conformer")
     p.add_argument("--cut-audio", action="store_true")
     p.set_defaults(func=lambda ns: _cmd_prepare(ns, "segments"))
 

@@ -151,9 +151,9 @@ def test_card_short_description_and_details_signal(qtbot: QtBot) -> None:
     qtbot.addWidget(dialog)
     assert dialog.table.rowCount() == len(info.columns)
     names = [dialog.table.item(r, 0).text() for r in range(dialog.table.rowCount())]
-    assert "median" in names and "median_hz" in names
+    assert "median" in names and "median_st" in names
     row = names.index("median")
     assert dialog.table.item(row, 1).text()  # jednotka z popisu
     dialog.search.setText("median")
     hidden = [dialog.table.isRowHidden(r) for r in range(dialog.table.rowCount())]
-    assert hidden.count(False) == 2  # median a median_hz
+    assert hidden.count(False) == 2  # median a median_st

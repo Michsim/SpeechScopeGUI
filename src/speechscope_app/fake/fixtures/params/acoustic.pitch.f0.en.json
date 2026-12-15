@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pitch.f0",
-  "version": "1.1",
+  "version": "1.2",
   "tasks": [
     "reading",
     "spontaneous"
@@ -17,13 +17,14 @@
   },
   "description": "",
   "outputs": {
-    "std": "Standard deviation of the F0 contour (semitones)",
-    "median": "Median of the F0 contour (semitones)",
-    "mean": "Mean of the F0 contour (semitones)",
-    "max": "Maximum of the F0 contour (semitones)",
-    "min": "Minimum of the F0 contour (semitones)",
-    "median_hz": "Median of the F0 contour (Hz)",
-    "mean_hz": "Mean of the F0 contour (Hz)",
+    "std": "Robust standard deviation of the F0 contour, 1.4826 × MAD (semitones)",
+    "std_classic": "Classic standard deviation of the F0 contour (semitones)",
+    "median": "Median of the F0 contour (Hz)",
+    "mean": "Mean of the F0 contour (Hz)",
+    "max": "Maximum of the F0 contour (Hz)",
+    "min": "Minimum of the F0 contour (Hz)",
+    "median_st": "Median of the F0 contour (semitones above the reference)",
+    "mean_st": "Mean of the F0 contour (semitones above the reference)",
     "range": "F0 range, 95th minus 5th percentile (semitones)",
     "voiced_fraction": "Fraction of voiced frames among all contour frames (0 to 1)"
   },

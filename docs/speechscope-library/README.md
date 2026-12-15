@@ -344,18 +344,18 @@ Přenos laboratorních skriptů běží. Hotové jsou tyhle feature:
 | `acoustic.quality.subharmonics` | subharmonické (hlas s dvojnásobnou periodou) ve fonaci: podíl rámců, začátek prvního úseku, poměr subharmonických k harmonickým celkem a uvnitř úseků, výskyt | `psi`, `lsi`, `shi`, `gmi`, `pas` |
 | `acoustic.quality.vocal_arrest` | přerušování hlasu ve fonaci (DVA): součet mezer mezi znělými úseky k době od prvního do posledního hlasu (%) | jedno číslo |
 | `acoustic.quality.tremor` | třes F0 a amplitudy ve fonaci: frekvence a výraznost nejsilnější pomalé modulace (pásmo `min_frequency`–`max_frequency`, výchozí 0,67–21 Hz); bez prahu, frekvence má smysl jen spolu s výrazností | `ff0t`, `pf0t`, `fat`, `pat` |
-| `acoustic.pitch.f0` | statistiky základní frekvence (SWIPE) v půltónech i Hz, kontura bez rámců na mezi hledání a mimo medián ±12 půltónů; souvislá řeč, na fonaci je `acoustic.pitch.phonation` (verze 1.1) | `std`, `median`, `mean`, `max`, `min`, `median_hz`, `mean_hz`, `range`, `voiced_fraction` |
+| `acoustic.pitch.f0` | statistiky základní frekvence (SWIPE) v půltónech i Hz, kontura bez rámců na mezi hledání a mimo medián ±12 půltónů; `std` je robustní směrodatná odchylka 1,4826 × MAD, klasická je v `std_classic`; `median`, `mean`, `min` a `max` jsou v Hz, medián a průměr v půltónech nad referencí jsou v `median_st` a `mean_st`; souvislá řeč, na fonaci je `acoustic.pitch.phonation` (verze 1.2) | `std`, `std_classic`, `median`, `mean`, `max`, `min`, `median_st`, `mean_st`, `range`, `voiced_fraction` |
 | `acoustic.spectral.ltas` | tvar dlouhodobého průměrného spektra po převzorkování na 16 kHz (`analysis_fs`), u souvislé řeči s VAD | `mean`, `std`, `skew`, `kurt` |
 | `acoustic.spectral.mfcc` | statistiky MFCC c1 až c16 a jejich regresních delt, Slaneyho banka filtrů 133–6854 Hz jako MATLAB originál, výběrová std, u souvislé řeči s VAD (delty uvnitř úseků), u fonace po ořezu na hlas; MATLAB dají `filterbank=slaney delta_method=difference_padded outlier_threshold=matlab`, verzi 1.2 `filterbank=mel std_ddof=0` (verze 2.0) | 50 sloupců: `mean_c1`–`mean_c16`, `std_c1`–`std_c16`, `std_delta_c1`–`std_delta_c16`, `global_c1_16`, `global_delta_c1_16` |
 | `acoustic.timing.speech_rate` | tempo řeči ze slabik v přepisu (jádra samohlásek); řečový čas pro artikulační tempo z Whisperu, volitelně upřesněný segmentací (`speech_time`) (verze 1.1) | `speech_rate`, `articulation_rate`, `speech_rate_variability`, `word_count` |
-| `acoustic.intensity.stats` | relativní intenzita jen ve znělých rámcích (SWIPE), Praatova obálka 32 ms, bez segmentace; `frames=all` + `envelope=moving_average` s VAD dává verzi 1.0 (verze 2.0) | `median`, `mean`, `std`, `kurt`, `voiced_fraction` |
-| `acoustic.pauses.all` | všechny pauzy = všechna neřeč ze segmentace (conformer tiché pauzy i nádechy, pyannote non-speech) bez úvodu a konce; dlouhé pauzy od `long_pause` v témže běhu (verze 1.3, dřív `acoustic.timing.pauses`) | `count`, `per_minute`, `ratio`, `median`, `mean`, `std`, `long_count`, `long_median` |
+| `acoustic.intensity.stats` | relativní intenzita jen ve znělých rámcích (SWIPE), bez segmentace: převzorkování na 16 kHz, horní propust 60 Hz, exponenciální obálka 20 ms s nulovou fází na celém signálu a teprve pak výběr znělých vzorků; `std` je robustní směrodatná odchylka 1,4826 × MAD. `envelope=praat` + `std_method=classic` dává verzi 2.0, `frames=all` + `envelope=moving_average` + `std_method=classic` s VAD verzi 1.0 (verze 3.0) | `median`, `mean`, `std`, `kurt`, `voiced_fraction` |
+| `acoustic.pauses.all` | všechny pauzy = všechna neřeč ze segmentace (conformer tiché pauzy i nádechy, pyannote non-speech) bez úvodu a konce; sousední úseky (ticho a navazující nádech) se slévají do jedné pauzy, `merge_adjacent=false` dá každý úsek zvlášť; dlouhé pauzy od `long_pause` (0,2 s) v témže běhu (verze 1.4, dřív `acoustic.timing.pauses`) | `count`, `per_minute`, `ratio`, `median`, `mean`, `std`, `long_count`, `long_median` |
 | `acoustic.pauses.silent` | jen tiché pauzy (`ps`, jen conformer); medián bez ořezu okrajů je DPI (verze 1.1, dřív `acoustic.timing.silences`) | stejné jako `all` |
 | `acoustic.pauses.breath` | jen pauzy s nádechem (`pb`, jen conformer); medián bez ořezu okrajů je DBI (verze 1.1, dřív `acoustic.timing.breaths`) | stejné jako `all` |
 | `acoustic.timing.rhythm` | rytmus řeči a dechu ze čtyř tříd conformeru (dřív `segmentation`) | `vsdr`, `ste`, `ssr_change` |
 | `acoustic.respiration.rate` | dechová frekvence při řeči, RSR: 60 / medián odstupu začátků po sobě jdoucích nádechů (`pb`, jen conformer), nádechy za minutu; `min_breaths` | jeden sloupec |
 | `acoustic.respiration.mpt` | maximální doba fonace: nejdelší souvislý znělý úsek podle SWIPE, výpadky do `max_gap` (0.2 s) se přemostí, druhý pokus se nepřičítá; jen fonace, bez provideru | `mpt`, `start`, `end`, `segments`, `truncated` |
-| `acoustic.articulation.vowels` | samohláskový trojúhelník z formantů, vrcholy jako mediány podle fonémů z prostřední třetiny samohlásky, krok 10 ms; VSA a VAI z krátkých i dlouhých samohlásek, ostatní z krátkých (verze 2.1) | `f1a` až `f2u`, `VSA`, `VAI`, `IU`, `FRI`, `SFRI` |
+| `acoustic.articulation.vowels` | samohláskový trojúhelník z formantů, vrcholy jako mediány podle fonémů z prostřední třetiny samohlásky, krok 10 ms; VSA a VAI z krátkých i dlouhých samohlásek, ostatní z krátkých; rámce bez nalezeného formantu se vynechávají (verze 2.2) | `f1a` až `f2u`, `VSA`, `VAI`, `IU`, `FRI`, `SFRI` |
 | `linguistic.lexical.*` | slovní zásoba, 8 feature | `content_density`, `content_words`, `function_words`, `mattr`, `word_entropy`, `ngrams`, `pmi`, `rrtr` |
 | `linguistic.syntactic.*` | stavba výpovědí, 5 feature | `mlu`, `ccsr`, `scsr`, `csr`, `sdl` |
 | `acoustic.ddk.rate` | tempo DDK, slabiky za sekundu mezi prvním a posledním začátkem vokálu | jeden sloupec |
@@ -465,8 +465,9 @@ je výchozí; `speech_time=segments_in_words` ho nechá upřesnit segmentací
 uvnitř slov, `segments` vezme celou řeč ze segmentace), artikulace
 `center_method=kmeans vowel_portion=full time_step=0.02 area_quantity=short`, pauzy
 `trim_edges=false`. CPP, LTAS a MFCC mají u spontaneous a reading VAD
-zapnutý ve výchozím stavu. Pauzy jinak zůstávají nesloučené a bez prahu; běžnější
-definici dají `merge_adjacent=true min_pause=0.25`. CPP bere přes rámce medián, `aggregate=mean` dá hodnoty
+zapnutý ve výchozím stavu. `acoustic.pauses.all` slévá sousední úseky (legacy `merge_adjacent=false`),
+tiché pauzy a nádechy zvlášť zůstávají po úsecích; práh délky není, běžnější
+definici dá `min_pause=0.25`. CPP bere přes rámce medián, `aggregate=mean` dá hodnoty
 srovnatelné s Praatem. Strop
 formantů `max_formant` je 5250 Hz jako kompromis, GUI má posílat 5000 pro
 muže a 5500 pro ženy.
@@ -673,9 +674,10 @@ df = speechscope.extract(
 `speechscope.extract()` je jediná dávková smyčka v projektu. CLI, GUI
 i Jupyter volají ji.
 
-Když přidáš `vad=True` do `config.build()`, musí být segmentace po ruce.
-Jinak řádky projdou, ale dotčené sloupce budou NaN a důvod bude ve sloupci
-`notes`. Spusť si nejdřív `speechscope segment` do stejné `work_dir`.
+Feature, které potřebují segmentaci (VAD, pauzy, nádechy, rytmus), si ji
+vezmou z ručních labelů nebo z `work_dir`. Když tam není, spočítá se
+modelem conformer a uloží. Jen když model spočítat nejde (chybí modely),
+řádky projdou, dotčené sloupce budou NaN a důvod bude ve sloupci `notes`.
 
 ---
 
@@ -741,7 +743,7 @@ anglicky. Jména feature, sloupců a parametrů se nepřekládají nikdy,
 stejně jako důvody v `notes` a hlášky CLI. Log (stderr, `--log-file`) je
 vždy anglicky. Překlad je katalog
 `src/speechscope/translations/<jazyk>.yaml` klíčovaný identifikátory
-(`feature.acoustic.pitch.f0.outputs.median_hz`,
+(`feature.acoustic.pitch.f0.outputs.median_st`,
 `provider.segments.params.model`); chybějící klíč vrátí českou předlohu.
 Další jazyk je další soubor, úplnost hlídá test. Neznámý jazyk je chyba
 s kódem 2.
@@ -756,9 +758,10 @@ Co GUI předává při každém volání:
   adresáři, což u podprocesu z jiného projektu není to pravé.
 - `--work-dir`, aby se segmentace a přepis ukládaly a nepočítaly znovu.
 - `--log-file`, jinak se log nikam neukládá a na klinice nebude co číst.
-- Před `extract --vad` buď zavolat `segment --model ...`, nebo poslat
-  `--set segments.model=conformer`. Výchozí `auto` bere jen hotovou
-  segmentaci z pracovní složky a bez ní skončí chybou u každé nahrávky.
+- Model segmentace: výchozí `segments.model=auto` vezme ruční labely nebo
+  hotovou segmentaci z pracovní složky (od kteréhokoli modelu) a bez nich
+  spočítá conformer. Jiný model se vynutí přes `segment --model ...`
+  předem, nebo `--set segments.model=pyannote`.
 
 ---
 

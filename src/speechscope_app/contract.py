@@ -187,7 +187,8 @@ MODELS_BUNDLE_FILTER = N_("Balík modelů SpeechScope (*.zip)")
 
 # Pořadí = pořadí, v jakém providery v běhu přicházejí na řadu.
 # Modely segmentace, které samostatný běh (Jen segmentace) umí spočítat.
-# `auto` chybí schválně: bere jen hotovou cache, takže by nic neudělal.
+# `auto` chybí schválně: vezme hotovou segmentaci od kteréhokoli modelu a bez ní
+# spočítá conformer, takže by tu byl jen druhý název pro conformer.
 SEGMENT_MODELS: tuple[str, ...] = ("conformer", "pyannote", "labels")
 SEGMENT_MODEL_LABELS = Labels(
     {

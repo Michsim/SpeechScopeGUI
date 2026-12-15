@@ -1587,7 +1587,7 @@
   "Žádná nahrávka této úlohy v hotových bězích.": "No recording of this task in finished runs.",
   "Žádná položka dimenzí nemá hodnotu.": "No dimension item has a value.",
   "Žádné běhy ke smazání.": "No runs to delete.",
-  "Žádné feature se nepočítají. Výpočet feature segmentaci potom vezme z mezivýsledků; protokol k tomu musí mít stejný model v segments.model (auto bere jen hotovou cache).": "No features are computed. Feature extraction then takes the segmentation from the intermediate results; the protocol must use the same model in segments.model (auto only takes a finished cache).",
+  "Žádné feature se nepočítají. Výpočet feature segmentaci potom vezme z mezivýsledků: protokol s tímto modelem v segments.model, nebo s výchozím auto, které vezme hotovou segmentaci od kteréhokoli modelu a bez ní spočítá conformer.": "No features are computed. Feature extraction then takes the segmentation from the intermediate results: a protocol with this model in segments.model, or with the default auto, which takes a finished segmentation from any model and computes conformer when there is none.",
   "Žádné mezivýsledky.": "No intermediate results.",
   "Žádné, platí výchozí hodnoty knihovny.": "None; library defaults apply.",
   "Žádný běh.": "No run.",

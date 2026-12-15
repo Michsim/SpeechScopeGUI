@@ -1141,9 +1141,18 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   modely balíku v3: lingvistika hlásila „pickle-based dict format (v2) … no longer supported“.
   `packaging/overrides.txt` má `stanza>=1.9,<1.15` (lock knihovny 1.14.0); zrušit až s přebalenými
   modely Stanzy.
-- `segments.model=auto` bere jen hotovou cache. Protokol, který potřebuje
-  segmentaci, musí mít v `config` `segments.model` nastavený; samostatná
-  segmentace (Jen segmentace) `auto` nenabízí.
+- `segments.model=auto` (knihovna 15. 12. 2026, verze stále 0.4.0): vezme ruční
+  labely nebo hotovou segmentaci z pracovní složky od kteréhokoli modelu a bez
+  nich **spočítá conformer** (dřív chyba u každé nahrávky); `speechscope segment`
+  má výchozí `--model conformer`. Protokol bez `segments.model` tedy běží,
+  přibalené ho mají dál nastavený na conformer; samostatná segmentace (Jen
+  segmentace) `auto` nenabízí (byl by to jen druhý název pro conformer).
+- Artikulace 2.2 (knihovna 15. 12. 2026): `acoustic.articulation.vowels` vynechává
+  rámce bez nalezeného F1 nebo F2 před mediánem tokenu (nový parametr
+  `undefined_formants` = drop | keep, `keep` dá hodnoty 2.1). Nahrávky, které
+  dřív končily „nenalezen žádný token“, teď hodnotu mají a ostatní se mohou
+  lišit; FRI je v dimenzi Artikulace, normy a hodnocení přepočítat, verzi
+  2.1 → 2.2 GUI hlásí samo. Fixtury a kopie dokumentace obnovené 15. 12. 2026.
 - `doctor --json` končí kódem 1, když něco chybí; to není chyba.
 - Modely pro kliniky jdou z balíku (`models unpack BALÍK`, dialog
   „Modely ze souboru“): kód 1 = některý model selhal, kód 2 = není to
@@ -1207,6 +1216,18 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   hlasu zůstává `perturbation.hnr`, ale je to jiný výpočet: normy a hodnocení fonace
   přepočítat. Fixtury a kopie dokumentace obnovené 21. 11. 2026 z rozpracované
   (necommitované) knihovny.
+- F0 1.2, intenzita 3.0 a pauzy 1.4 (knihovna 10. 12. 2026, verze stále 0.4.0):
+  `acoustic.pitch.f0` má `std` jako robustní odchylku (1,4826 × MAD, půltóny), klasická
+  je v `std_classic`; **`median`, `mean`, `min`, `max` jsou nově v Hz** (dřív půltóny pod
+  týmž jménem), půltóny v `median_st` a `mean_st`, `median_hz` a `mean_hz` zrušeny (bez
+  aliasu, ve starších bězích zůstávají jako sloupce navíc). `acoustic.intensity.stats` 3.0:
+  16 kHz, horní propust 60 Hz, exponenciální obálka 20 ms, `std` robustní (nové parametry
+  `smoothing`, `highpass`, `highpass_order`, `analysis_fs`, `std_method`).
+  `acoustic.pauses.all` 1.4 slévá sousední úseky (ticho + nádech = jedna pauza),
+  `long_pause` 0,2 s u všech tří (`silent` a `breath` 1.2, mění jen sloupce `long_*`).
+  Dimenze Prozódie (F0 SD, SD intenzity) a Pauzy (medián pauz) mají jiné hodnoty: normy
+  a hodnocení přepočítat; změnu verzí GUI hlásí samo, jednotku sloupce bere z popisu.
+  Fixtury a kopie dokumentace obnovené 10. 12. 2026.
 - Knihovna zapisuje `features.csv` průběžně po každé nahrávce (přes
   `.part` a přejmenování). Po Zrušit nebo chybě GUI ukáže částečnou
   tabulku. Soubor nesmí být během běhu otevřený v Excelu, **ani GUI ho

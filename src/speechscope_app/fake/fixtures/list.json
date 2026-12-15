@@ -1,7 +1,7 @@
 [
   {
     "name": "acoustic.articulation.vowels",
-    "version": "2.1",
+    "version": "2.2",
     "tasks": [
       "reading",
       "spontaneous"
@@ -158,7 +158,7 @@
   },
   {
     "name": "acoustic.intensity.stats",
-    "version": "2.0",
+    "version": "3.0",
     "tasks": [
       "reading",
       "spontaneous"
@@ -168,7 +168,7 @@
     "outputs": {
       "median": "Medián relativní intenzity ve znělé řeči (dB)",
       "mean": "Průměr relativní intenzity ve znělé řeči (dB)",
-      "std": "Směrodatná odchylka relativní intenzity ve znělé řeči (dB)",
+      "std": "Robustní směrodatná odchylka relativní intenzity ve znělé řeči, 1,4826 × MAD (dB)",
       "kurt": "Špičatost relativní intenzity ve znělé řeči (-)",
       "voiced_fraction": "Podíl znělých rámců ze signálu, ze kterého se počítalo (0–1)"
     },
@@ -182,7 +182,7 @@
   },
   {
     "name": "acoustic.pauses.all",
-    "version": "1.3",
+    "version": "1.4",
     "tasks": [
       "reading",
       "spontaneous"
@@ -214,7 +214,7 @@
   },
   {
     "name": "acoustic.pauses.breath",
-    "version": "1.1",
+    "version": "1.2",
     "tasks": [
       "reading",
       "spontaneous"
@@ -246,7 +246,7 @@
   },
   {
     "name": "acoustic.pauses.silent",
-    "version": "1.1",
+    "version": "1.2",
     "tasks": [
       "reading",
       "spontaneous"
@@ -278,7 +278,7 @@
   },
   {
     "name": "acoustic.pitch.f0",
-    "version": "1.1",
+    "version": "1.2",
     "tasks": [
       "reading",
       "spontaneous"
@@ -286,24 +286,26 @@
     "requires": [],
     "description": "",
     "outputs": {
-      "std": "Směrodatná odchylka kontury F0 (půltóny)",
-      "median": "Medián kontury F0 (půltóny)",
-      "mean": "Průměr kontury F0 (půltóny)",
-      "max": "Maximum kontury F0 (půltóny)",
-      "min": "Minimum kontury F0 (půltóny)",
-      "median_hz": "Medián kontury F0 (Hz)",
-      "mean_hz": "Průměr kontury F0 (Hz)",
+      "std": "Robustní směrodatná odchylka kontury F0, 1,4826 × MAD (půltóny)",
+      "std_classic": "Klasická směrodatná odchylka kontury F0 (půltóny)",
+      "median": "Medián kontury F0 (Hz)",
+      "mean": "Průměr kontury F0 (Hz)",
+      "max": "Maximum kontury F0 (Hz)",
+      "min": "Minimum kontury F0 (Hz)",
+      "median_st": "Medián kontury F0 (půltóny nad referencí)",
+      "mean_st": "Průměr kontury F0 (půltóny nad referencí)",
       "range": "Rozsah F0, 95. minus 5. percentil (půltóny)",
       "voiced_fraction": "Podíl znělých rámců na všech rámcích kontury (0 až 1)"
     },
     "columns": [
       "acoustic.pitch.f0.std",
+      "acoustic.pitch.f0.std_classic",
       "acoustic.pitch.f0.median",
       "acoustic.pitch.f0.mean",
       "acoustic.pitch.f0.max",
       "acoustic.pitch.f0.min",
-      "acoustic.pitch.f0.median_hz",
-      "acoustic.pitch.f0.mean_hz",
+      "acoustic.pitch.f0.median_st",
+      "acoustic.pitch.f0.mean_st",
       "acoustic.pitch.f0.range",
       "acoustic.pitch.f0.voiced_fraction"
     ]

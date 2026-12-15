@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pauses.breath",
-  "version": "1.1",
+  "version": "1.2",
   "tasks": [
     "reading",
     "spontaneous"
@@ -32,7 +32,7 @@
     "merge_adjacent": {
       "default": false,
       "type": "bool",
-      "description": "Merge adjacent segments into one; default False = every segment separately as in the legacy module"
+      "description": "Merge adjacent segments into one (a silence and the breath that follows it are one pause); False = every segment separately as in the legacy module"
     },
     "trim_edges": {
       "default": true,
@@ -46,7 +46,7 @@
       "ge": 0
     },
     "long_pause": {
-      "default": 0.22,
+      "default": 0.2,
       "type": "float",
       "description": "Threshold for the long_count and long_median columns (s)",
       "gt": 0

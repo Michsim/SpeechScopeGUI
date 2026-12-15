@@ -556,8 +556,9 @@ class BatchPage(QWidget):
         seg_note = QLabel(
             tr(
                 "Žádné feature se nepočítají. Výpočet feature segmentaci potom vezme "
-                "z mezivýsledků; protokol k tomu musí mít stejný model v segments.model "
-                "(auto bere jen hotovou cache)."
+                "z mezivýsledků: protokol s tímto modelem v segments.model, nebo s výchozím "
+                "auto, které vezme hotovou segmentaci od kteréhokoli modelu a bez ní "
+                "spočítá conformer."
             )
         )
         seg_note.setObjectName("muted")

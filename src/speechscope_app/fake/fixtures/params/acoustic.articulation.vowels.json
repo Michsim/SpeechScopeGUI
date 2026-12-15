@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.articulation.vowels",
-  "version": "2.1",
+  "version": "2.2",
   "tasks": [
     "reading",
     "spontaneous"
@@ -117,6 +117,15 @@
       "description": "Kvantil chí kvadrát pro odlehlé mediány",
       "gt": 0,
       "lt": 1
+    },
+    "undefined_formants": {
+      "default": "drop",
+      "type": "str",
+      "description": "Rámce, kde Praat F1 nebo F2 nenašel: drop (vynechat před mediánem tokenu) nebo keep (nechat jako starý skript; jeden takový rámec zahodí celý token nebo skupinu)",
+      "choices": [
+        "drop",
+        "keep"
+      ]
     }
   }
 }

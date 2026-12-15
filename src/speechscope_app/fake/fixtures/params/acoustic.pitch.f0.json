@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pitch.f0",
-  "version": "1.1",
+  "version": "1.2",
   "tasks": [
     "reading",
     "spontaneous"
@@ -17,13 +17,14 @@
   },
   "description": "",
   "outputs": {
-    "std": "Směrodatná odchylka kontury F0 (půltóny)",
-    "median": "Medián kontury F0 (půltóny)",
-    "mean": "Průměr kontury F0 (půltóny)",
-    "max": "Maximum kontury F0 (půltóny)",
-    "min": "Minimum kontury F0 (půltóny)",
-    "median_hz": "Medián kontury F0 (Hz)",
-    "mean_hz": "Průměr kontury F0 (Hz)",
+    "std": "Robustní směrodatná odchylka kontury F0, 1,4826 × MAD (půltóny)",
+    "std_classic": "Klasická směrodatná odchylka kontury F0 (půltóny)",
+    "median": "Medián kontury F0 (Hz)",
+    "mean": "Průměr kontury F0 (Hz)",
+    "max": "Maximum kontury F0 (Hz)",
+    "min": "Minimum kontury F0 (Hz)",
+    "median_st": "Medián kontury F0 (půltóny nad referencí)",
+    "mean_st": "Průměr kontury F0 (půltóny nad referencí)",
     "range": "Rozsah F0, 95. minus 5. percentil (půltóny)",
     "voiced_fraction": "Podíl znělých rámců na všech rámcích kontury (0 až 1)"
   },

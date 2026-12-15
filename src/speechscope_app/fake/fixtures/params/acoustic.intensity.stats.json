@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.intensity.stats",
-  "version": "2.0",
+  "version": "3.0",
   "tasks": [
     "reading",
     "spontaneous"
@@ -19,18 +19,53 @@
   "outputs": {
     "median": "Medián relativní intenzity ve znělé řeči (dB)",
     "mean": "Průměr relativní intenzity ve znělé řeči (dB)",
-    "std": "Směrodatná odchylka relativní intenzity ve znělé řeči (dB)",
+    "std": "Robustní směrodatná odchylka relativní intenzity ve znělé řeči, 1,4826 × MAD (dB)",
     "kurt": "Špičatost relativní intenzity ve znělé řeči (-)",
     "voiced_fraction": "Podíl znělých rámců ze signálu, ze kterého se počítalo (0–1)"
   },
   "params": {
     "envelope": {
-      "default": "praat",
+      "default": "exponential",
       "type": "str",
-      "description": "Obálka intenzity: praat (Kaiserovo okno 3.2/min_pitch, krok timestep) nebo moving_average (klouzavý průměr window_duration po vzorcích, verze 1.0)",
+      "description": "Obálka intenzity: exponential (exponenciální vyhlazení smoothing s nulovou fází po vzorcích, po převzorkování a horní propusti), praat (Kaiserovo okno 3.2/min_pitch, krok timestep, verze 2.0) nebo moving_average (klouzavý průměr window_duration po vzorcích, verze 1.0)",
       "choices": [
+        "exponential",
         "praat",
         "moving_average"
+      ]
+    },
+    "smoothing": {
+      "default": 0.02,
+      "type": "float",
+      "description": "Délka vyhlazení obálky exponential (s); alfa = 2/(N+1)",
+      "gt": 0
+    },
+    "highpass": {
+      "default": 60.0,
+      "type": "float",
+      "description": "Mezní frekvence horní propusti před obálkou exponential (Hz); 0 = bez propusti",
+      "ge": 0
+    },
+    "highpass_order": {
+      "default": 4,
+      "type": "int",
+      "description": "Řád horní propusti (Butterworth)",
+      "ge": 1,
+      "le": 8
+    },
+    "analysis_fs": {
+      "default": 16000,
+      "type": "int",
+      "description": "Vzorkovací frekvence pro obálku exponential (Hz); 0 = nepřevzorkovávat",
+      "ge": 0
+    },
+    "std_method": {
+      "default": "robust",
+      "type": "str",
+      "description": "Směrodatná odchylka: robust (1,4826 × MAD) nebo classic (verze 1.0 a 2.0)",
+      "choices": [
+        "robust",
+        "classic"
       ]
     },
     "min_pitch": {

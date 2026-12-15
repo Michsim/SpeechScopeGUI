@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.articulation.vowels",
-  "version": "2.1",
+  "version": "2.2",
   "tasks": [
     "reading",
     "spontaneous"
@@ -117,6 +117,15 @@
       "description": "Chi-square quantile for outlying medians",
       "gt": 0,
       "lt": 1
+    },
+    "undefined_formants": {
+      "default": "drop",
+      "type": "str",
+      "description": "Frames where Praat found no F1 or F2: drop (leave out before the token median) or keep (keep them like the legacy script; one such frame discards the whole token or group)",
+      "choices": [
+        "drop",
+        "keep"
+      ]
     }
   }
 }

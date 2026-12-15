@@ -53,8 +53,14 @@ aplikace (Flet) žije v samostatném repu a volá odsud CLI jako subprocess.
   parametry, velikost a čas změny nahrávky). Nesedící otisk = přepočítat.
   Změna algoritmu ⇒ zvednout `version` provideru, tím se cache zneplatní.
 - Do složky s nahrávkami se **nikdy nezapisuje**, je jen ke čtení.
-- Segmentace má modely `auto` (výchozí, vezme co je v pracovní složce),
-  `labels`, `pyannote` a `conformer`. Vlastní model dává čtyři třídy
+- Segmentace má modely `auto` (výchozí: ruční labely, pak cokoli
+  v pracovní složce, jinak spočítá conformer – `segments.AUTO_MODEL`,
+  `_compute_auto`; od 15. 12. 2026, necommitováno, verze provideru beze
+  změny), `labels`, `pyannote` a `conformer`. `speechscope segment` má
+  výchozí `--model conformer` (dřív pyannote). Když conformer spočítat
+  nejde, chyba „není k dispozici segmentace“ nese důvod a tři cesty.
+  V testech `conftest._auto_segmentation_without_model` (autouse) dopočet
+  v režimu `auto` vypíná, ať testy nespouští model podle stavu stroje. Vlastní model dává čtyři třídy
   (`sv`, `su`, `ps`, `pb`); co je řeč, říká `segments.speech_labels`.
 - Velké modely nejsou v gitu. `modelstore.py` je jediné místo, které ví, kde
   leží: `SPEECHSCOPE_MODELS`, jinak `models/`. Stahuje je
@@ -203,8 +209,9 @@ v `legacy/ddk/`. Obecná akustika (F0, CPP, LTAS, MFCC) na `ddk` už není.
 - Model `models/ddk-onnx/` (`ddk_evo.onnx` 628 MB float32, `meta.json` se
   SHA-256, `convert.py`): tf2onnx 1.16.1, opset 17, vstup `audio`
   (N, 7200, 1), výstupy E, V, O. Katalog `ddk`, vydání `models-ddk-v1`,
-  příloha `ddk-onnx.zip` (`models pack-onnx --model ddk`), **zatím
-  nenahráno**. Export z knihovny není (TF nesmí do závislostí).
+  příloha `ddk-onnx.zip` (`models pack-onnx --model ddk`), nahráno
+  11. 12. 2026 přes API (token z `git credential fill`, se svolením
+  uživatele), stažení `models download --only ddk` ověřeno. Export z knihovny není (TF nesmí do závislostí).
 - Ověřeno: TF vs ONNX max 1.07e-6 na 461 nahrávkách; pozice po step2
   s ONNX a resampy 0.2.2 shodné s autorovým `EVOfinal2fulltest.mat` 461/461.
   **Autor převzorkoval resampy 0.2.2**; resampy 0.4.3 (v `.venv` u DDK)
@@ -414,6 +421,55 @@ původní výpočty pryč.
   má jiné sloupce, pět nových jmen a provider `phonation_f0`; normy fonace
   (F0, jitter, shimmer, HNR) přepočítat. Verze knihovny zůstala 0.4.0.
 
+## Pauzy 1.4 / 1.2 (10. 12. 2026, necommitováno)
+Rozhodnutí uživatele po průzkumu: `acoustic.pauses.all` 1.4 má výchozí
+`merge_adjacent=true` (ticho + navazující nádech = jedna pauza; `silent`
+a `breath` zůstávají po úsecích), `long_pause` 0.2 s místo 0.22 u všech
+tří (silent a breath 1.2). `min_pause` zůstává 0 a `std` klasická, obojí
+vědomě. Průzkum (scratchpad sezení `pauzy/`, conformer): čtení 15 dvojic
+a/b z `Downloads/data` (36 s), monolog `C:/FEL/research/SpeechScope/data/monolog`
+(60 HC, 55 PN, 4 RBD). Slévání: ICC mediánu a/b 0.64 → 0.84, AUC HC–PN
+0.65 → 0.73 (medián 340 vs 470 ms). Práh na `all` nic nepřináší. Robustní
+std (MAD, IQR, log) není lepší: PN se liší právě dlouhými pauzami
+(chvostem). `ps` má medián ~100 ms (závěry ploziv); s prahem 150–200 ms
+je medián interpretovatelný (347 vs 400 ms při 200) a počet za minutu
+začne rozlišovat (AUC 0.46 → 0.61), ale na čtení 36 s zbude ~5 pauz a ICC
+mediánu je ~0.1, proto práh jen jako parametr. Nádechy (`pb`) se mezi HC
+a PN neliší (410 vs 415 ms); rozdíl je v tichu kolem nádechu. Věk a
+pohlaví skupin neznámé. **Normy pauz přepočítat, GUI: nové verze.**
+
+## Intenzita 3.0 (10. 12. 2026, necommitováno)
+`acoustic.intensity.stats` podle stdPWR z Dysanu (`legacy/dysan/scripts/feaPWR.m`,
+`loadSignal.m`), rozhodnutí uživatele: znělé rámce SWIPE (ne původní
+segmentace), převzorkování na 16 kHz (`analysis_fs`, soxr), horní propust
+60 Hz pro obě úlohy (`highpass`, Butterworth 4. řádu po sekcích, nulová
+fáze; originál měl u čtení 110 Hz, to řeže F0 hlubokých hlasů, +0.05 až
+1.5 dB podle F0), obálka `exponential` = `filtfilt(alfa, [1, alfa-1], x²)`
+s `smoothing` 20 ms na celém signálu po vzorcích, pak maska, `std` =
+1,4826 × MAD (`std_method` robust | classic; sloupec s klasickou std
+uživatel nechtěl). Bez z-normalizace a normalizace na špičku (posun v dB,
+rozdíl 1e-13) a bez vystřihování digitálního ticha. Propust, převzorkování
+a vyhlazení platí jen pro `envelope=exponential`; verzi 2.0 dá
+`envelope=praat std_method=classic`, 1.0 navíc `moving_average`,
+`frames=all`, `--vad`. Průzkum na 30 nahrávkách čtení (Downloads/data):
+proti 2.0 medián 5.1 → 3.8 dB, Spearman 0.66; nejvíc dělá MAD místo std
+(~1 dB), okno 40 ms −0.5 dB, 8/16/48 kHz do 0.03 dB. Proti MATLABu
+neověřeno (jiná znělost). Skript `pwr/study.py` a CSV ve scratchpadu
+sezení. **Normy přepočítat.** Testy v `test_features_ported2.py`.
+
+## F0 1.2: robustní std (10. 12. 2026, necommitováno)
+`acoustic.pitch.f0.std` je od 1.2 robustní směrodatná odchylka
+1,4826 × MAD v půltónech (`pitch.robust_std`, stejná definice jako
+`acoustic.pitch.phonation.std`); klasická je v novém sloupci
+`std_classic` (pokyn uživatele). Zlatý test porovnává se starým skriptem
+`std_classic`. README, `en.yaml` a `docs/SpeechScope_prehled_feature.docx`
+upraveny. Tentýž den: `median`, `mean`, `min`, `max` jsou **v Hz**,
+`median_hz` a `mean_hz` zrušeny (bez aliasu), půltóny nad referencí jsou
+v `median_st` a `mean_st`; minimum a maximum v půltónech se nevydává
+(uživatel `min_st`/`max_st` odmítl, zlatý test je dopočítá z Hz). **Normy `std`, `median`, `mean`, `min`, `max` z kontrol
+se musí přepočítat nebo přemapovat, GUI musí znát nové sloupce.** Verze
+knihovny zůstala 0.4.0.
+
 ## MFCC 2.0 (2. 11. 2026, commity ef3e299 parametry beze změny výstupu, 1637b80 verze 2.0)
 Originál je MATLAB `../mfcc/scripts` (Illner 2023), `legacy/mfcc/mfcc.py`
 je jen nepřesný Python port a zlatý test 1.x hlídal shodu s ním. Rozdíly
@@ -443,6 +499,20 @@ Výchozí VAD MATLABu `vadsohn` na fonaci po ~2 s bere vokál jako šum
 - MATLAB na tomhle stroji nemá Statistics Toolbox (`chi2inv`, `mahal`);
   originál pak tiše vrací nuly. Náhrady jsou popsané v `make_reference.m`.
 - `.gitignore`: `data/` blokovalo i `tests/data/`, přidáno `!tests/data/`.
+
+## Artikulace 2.2 (15. 12. 2026, necommitováno)
+`acoustic.articulation.vowels`: rámce s NaN v F1 nebo F2 se v
+`vowel_centers` vynechají před mediánem tokenu (`undefined_formants` =
+drop | keep, výchozí drop), token bez definovaného rámce se přeskočí.
+Dřív jeden NaN v `remove_outliers_mahal` (7+ hodnot) zahodil celý token
+nebo skupinu („nenalezen žádný token /x/“), u skupiny pod 7 tokenů vyšel
+vrchol NaN bez poznámky. Starý skript má stejnou chybu (`--undefined--`
+čte jako NaN), zlatý test proto nastavuje `keep` (prošel na zkouska.wav).
+`remove_outliers_mahal` je schválně beze změny (kvůli `keep`), jen
+docstring. Na zkouska.wav je NaN jen v 9 rámcích z 11 668; jak časté je
+to jinde, neověřeno. Testy v `test_features_ported2.py`
+(`test_nedefinovany_formant_*`, `test_dlouhy_token_*`, `test_token_bez_*`).
+`docs/SpeechScope_prehled_feature.docx` neupraven.
 
 ## Pravidla pro přenos starých skriptů
 1. Feature funkce nesmí dělat I/O – dostane `Signal`, vrátí čísla.
@@ -715,8 +785,8 @@ slabikami). Artikulace zůstává jen česká (phnrec).
 **Dál na řadě (12. 9. 2026):** pojmenování a popisy jednotlivých feature a jejich výstupů (`description`, `outputs`, jména sloupců, tabulka v README, mapování v `docs/design.md` sekce 10). Revize akustických feature je hotová a pushnutá (commity a84e4b4 až cec5d0b).
 
 **Dál na řadě (starší):** rozhodnutí týmu o odchylkách výše (MATTR okno, dlouhé
-samohlásky); GUI musí volat `segment` před `extract --vad`, nebo posílat
-`--set segments.model=...`, protože `auto` bere jen hotovou cache.
+samohlásky). GUI už `segment` před `extract --vad` volat nemusí, `auto`
+si conformer dopočítá (15. 12. 2026).
 
 **Otevřené otázky:**
 - Mapování starých modulů na nová jména v `docs/design.md` sekce 10 čeká na

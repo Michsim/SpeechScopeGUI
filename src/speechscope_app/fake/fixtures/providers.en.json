@@ -156,7 +156,7 @@
       "model": {
         "default": "auto",
         "type": "str",
-        "description": "Segmentation source: auto (whatever is at hand), labels (finished labels only), pyannote, conformer",
+        "description": "Segmentation source: auto (labels or the work folder, otherwise conformer is computed), labels (finished labels only), pyannote, conformer",
         "choices": [
           "auto",
           "labels",

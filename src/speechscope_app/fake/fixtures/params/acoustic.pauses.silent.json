@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pauses.silent",
-  "version": "1.1",
+  "version": "1.2",
   "tasks": [
     "reading",
     "spontaneous"
@@ -32,7 +32,7 @@
     "merge_adjacent": {
       "default": false,
       "type": "bool",
-      "description": "Sousední úseky sloučit do jednoho; výchozí False = každý úsek zvlášť jako starý modul"
+      "description": "Sousední úseky sloučit do jednoho (ticho a na něj navazující nádech je jedna pauza); False = každý úsek zvlášť jako starý modul"
     },
     "trim_edges": {
       "default": true,
@@ -46,7 +46,7 @@
       "ge": 0
     },
     "long_pause": {
-      "default": 0.22,
+      "default": 0.2,
       "type": "float",
       "description": "Práh pro sloupce long_count a long_median (s)",
       "gt": 0
