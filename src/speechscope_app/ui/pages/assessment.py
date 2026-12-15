@@ -1645,10 +1645,12 @@ class AssessmentPage(QWidget):
                 self._item_changed(self.visits.currentItem(), None)
             else:
                 self.visits.setCurrentRow(offset + row)
+            self._update_nav()  # `show_detail` nahoře popsalo ještě dřív vybraného pacienta
             return True
         for row, plan in enumerate(self._shown_plans):
             if plan.id == assessment_id:
                 self.visits.setCurrentRow(row)
+                self._update_nav()
                 return True
         return False
 
