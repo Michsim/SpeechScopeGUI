@@ -162,6 +162,8 @@ def problem_mask(frame: pd.DataFrame, column: str) -> pd.Series:
     if column not in frame.columns:
         return pd.Series(False, index=frame.index)
     values = frame[column]
+    if column == "notes":  # neměřitelný odstup od šumu není problém nahrávky
+        return values.map(lambda v: bool(quality_mod.problem_notes(v))).astype(bool)
     return values.notna() & (values.astype(str).str.strip() != "")
 
 
@@ -188,6 +190,9 @@ class ValuesModel(QAbstractTableModel):
         self._values: dict[str, list[Any]] = {str(c): frame[c].tolist() for c in frame.columns}
         self._error_rows: list[bool] = self._errors.tolist()
         self._note_rows: list[bool] = self._notes.tolist()
+        self._no_snr: list[str] = [  # důvod, proč odstup od šumu nejde změřit
+            quality_mod.snr_unmeasured(v) for v in self._values.get("notes", [None] * len(frame))
+        ]
         self._levels: list[str] = [
             quality_mod.level_of([i for i in issues if i.check.key != quality_mod.NOTES_KEY])
             for issues in self.quality
@@ -319,7 +324,7 @@ class ValuesModel(QAbstractTableModel):
         if level == quality.WARN:
             return tr("kvalita"), "warn", quality.summary(issues)
         if self._note_rows[row]:
-            return tr("poznámka"), "warn", str(self.value("notes", row))
+            return tr("poznámka"), "warn", quality_mod.problem_notes(self.value("notes", row))
         return tr("hotovo"), "ok", ""
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
@@ -343,6 +348,13 @@ class ValuesModel(QAbstractTableModel):
                 return str(self.value("error", row))
             if role == Qt.ItemDataRole.DisplayRole:
                 return ""  # text kreslí ErrorSpanDelegate, šířku sloupce nesmí ovlivnit
+        elif col.band == quality_mod.SNR_FEATURE and self._no_snr[row]:
+            if role == Qt.ItemDataRole.DisplayRole:
+                return tr("nelze změřit") if col.key == quality_mod.SNR_COLUMN else ""
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return self._no_snr[row]
+            if role == Qt.ItemDataRole.ForegroundRole:
+                return QColor(theme.MUTED)
         if role == Qt.ItemDataRole.DisplayRole:
             value = self._values[col.key][row]
             if _missing(value):

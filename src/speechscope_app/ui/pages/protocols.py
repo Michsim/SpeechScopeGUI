@@ -554,7 +554,9 @@ class ProtocolsPage(QWidget):
         parts: list[str] = []
         summary = None
         if pool:
-            summary = summarize(proto.select([f.name for f in pool]), pool, providers)
+            summary = summarize(
+                proto.select([f.name for f in pool]), pool, providers, proto.config
+            )
             parts.append(tr("{n} sloupců").format(n=summary.columns))
             parts.append(
                 ", ".join(contract.PROVIDER_SHORT.get(p, p) for p in summary.providers)
@@ -706,7 +708,9 @@ class ProtocolsPage(QWidget):
         catalog, providers = self._catalog()
         pool = [f for f in catalog if proto is not None and proto.task in f.tasks]
         chosen = proto.select([f.name for f in pool]) if proto is not None and pool else []
-        summary = summarize(chosen, pool, providers) if proto is not None else None
+        summary = (
+            summarize(chosen, pool, providers, proto.config) if proto is not None else None
+        )
 
         # skupiny feature
         groups: dict[str, list[FeatureInfo]] = {}

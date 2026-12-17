@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pauses.all",
-  "version": "1.4",
+  "version": "1.5",
   "tasks": [
     "reading",
     "spontaneous"
@@ -9,6 +9,7 @@
   "requires": [
     "segments"
   ],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,
@@ -22,7 +23,7 @@
     "count": "Počet pauz (-)",
     "per_minute": "Pauzy za minutu nahrávky (1/min)",
     "ratio": "Podíl času pauz na délce nahrávky (%)",
-    "median": "Medián délky pauz (ms)",
+    "median": "Medián délky pauz (ms); NaN, když žádný úsek není",
     "mean": "Průměr délky pauz (ms)",
     "std": "Směrodatná odchylka délky pauz (ms)",
     "long_count": "Počet pauz od long_pause (-)",

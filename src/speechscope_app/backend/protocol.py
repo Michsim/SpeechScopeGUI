@@ -9,7 +9,7 @@ from __future__ import annotations
 import fnmatch
 import re
 import unicodedata
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
@@ -229,7 +229,7 @@ def card_infos(
     out: dict[str, tuple[list[str], str]] = {}
     for proto in protocols:
         pool = [f for f in catalog if proto.task in f.tasks]
-        summary = summarize(proto.select([f.name for f in pool]), pool, providers)
+        summary = summarize(proto.select([f.name for f in pool]), pool, providers, proto.config)
         seconds = seconds_per_file(proto.slug())
         hint = (
             tr("naposledy {n:.0f} s na nahrávku").format(n=seconds)
@@ -244,18 +244,20 @@ def summarize(
     names: list[str],
     catalog: list[FeatureInfo],
     providers: list[FeatureParams] | None = None,
+    config: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> Summary:
     """Souhrn výběru z katalogu `list --json`.
 
     `providers` (z `list --providers`) doplní závislosti providerů
-    mezi sebou (jazykový rozbor potřebuje přepis).
+    mezi sebou (jazykový rozbor potřebuje přepis). `config` protokolu rozhodne
+    o providerech, které feature chce jen při některém nastavení.
     """
     chosen = set(names)
     needed: set[str] = set()
     columns = 0
     for f in catalog:
         if f.name in chosen:
-            needed.update(f.requires)
+            needed.update(f.required_providers(config or {}))
             columns += len(f.columns) or len(f.outputs) or 1
     deps = {p.name: list(p.requires) for p in providers or []}
     queue = list(needed)
@@ -293,7 +295,7 @@ def describe(
 ) -> Description:
     pool = [f for f in catalog if proto.task in f.tasks]
     chosen = proto.select([f.name for f in pool])
-    summary = summarize(chosen, pool, providers)
+    summary = summarize(chosen, pool, providers, proto.config)
     if pool:
         per_domain: dict[str, int] = {}
         for name in chosen:

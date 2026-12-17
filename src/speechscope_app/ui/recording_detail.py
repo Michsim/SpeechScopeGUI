@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import contract
-from ..backend import tasks
+from ..backend import quality, tasks
 from ..backend.library import FeatureInfo
 from ..i18n import tr
 from . import theme
@@ -128,14 +128,23 @@ class RecordingDetailDialog(QDialog):
         head.setObjectName("muted")
         head.setWordWrap(True)
         layout.addWidget(head)
+        self._no_snr = quality.snr_unmeasured(row.get("notes"))
         for key, role in (("error", "missing"), ("notes", "warn")):
             text = row.get(key)
+            if key == "notes":
+                text = quality.problem_notes(text)
             if text is None or (isinstance(text, float) and math.isnan(text)) or text == "":
                 continue
             pill = QLabel((tr("Chyba: ") if key == "error" else tr("Poznámka: ")) + str(text))
             pill.setObjectName("pill")
             pill.setWordWrap(True)
             theme.set_role(pill, role)
+            layout.addWidget(pill)
+        if self._no_snr:
+            pill = QLabel(self._no_snr[:1].upper() + self._no_snr[1:])
+            pill.setObjectName("pill")
+            pill.setWordWrap(True)
+            theme.set_role(pill, "neutral")
             layout.addWidget(pill)
 
         search_row = QHBoxLayout()
@@ -200,6 +209,8 @@ class RecordingDetailDialog(QDialog):
                 )
                 features[name].setToolTip(0, name)
                 groups[group].addChild(features[name])
+            if column == quality.SNR_COLUMN and self._no_snr:
+                raw = tr("nelze změřit")
             self._add_value(features[name], info.short, raw, info.description)
         if other is not None:
             self.tree.addTopLevelItem(other)

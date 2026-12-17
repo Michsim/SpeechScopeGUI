@@ -350,7 +350,7 @@ Smlouva `--progress-json` beze změny podle CLAUDE.md.
 | `timing` (notebook) | `acoustic.pauses.silent.median` (DPI), `acoustic.pauses.breath.median` (DBI), `acoustic.timing.rhythm` (VSDR, STE, ΔSSR), `acoustic.respiration.rate` (RSR, `rate_of_speech_respiration`) | spontaneous, reading | segments, jen čtyři třídy conformeru |
 | `ltas` | `acoustic.spectral.ltas` | všechny kromě ddk | segments (volitelně) |
 | `mfcc` | `acoustic.spectral.mfcc` | všechny kromě ddk | segments (volitelně) |
-| `speech_rate` | `acoustic.timing.speech_rate` | spontaneous, reading | transcript |
+| `speech_rate` | `acoustic.timing.speech_rate` | spontaneous, reading | transcript, segments jen pro `speech_time` jiný než `words` |
 | `vowel_articulation` | `acoustic.articulation.vowels` | jen čeština | vlastní LSTM detektor |
 | `linguistics` | `linguistic.lexical.*`, `linguistic.syntactic.*` | spontaneous, reading | transcript |
 | DDK (Melechovsky: `predict_EVO_step1/2`, `featextract_final`) | `acoustic.ddk.rate` (DDKrate), `.regularity` (DDKreg), `.deceleration` (Acce), `.vot.median` (VOT), `.vot.iqr` (iqrVOT), `.vowel_length` (VowLen), `.intensity.slope` (slope), `.intensity.rirv` (RIRV) | ddk, jen /pataka/ | ddk_events (síť v ONNX) |

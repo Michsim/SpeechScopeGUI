@@ -14,8 +14,9 @@ a ``stage``) se stále přijímá, jen GUI neukáže průběh uvnitř nahrávky.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from .i18n import N_, Labels, tr
 
@@ -231,6 +232,27 @@ MODELLESS_PROVIDERS: frozenset[str] = frozenset({"phonation_f0"})
 def needs_models(providers: Iterable[str]) -> bool:
     """Potřebuje některý z providerů model (tedy stav z `doctor`)?"""
     return any(p not in MODELLESS_PROVIDERS for p in providers)
+
+
+# Providery z `optional_requires`: feature je chce jen při některém nastavení.
+# Knihovna v `list --json` hlásí jen jména, podmínku má v kódu; tady je
+# (feature, provider) -> (parametr, výchozí hodnota, se kterou provider nepotřebuje).
+OPTIONAL_REQUIRES: dict[tuple[str, str], tuple[str, str]] = {
+    ("acoustic.timing.speech_rate", "segments"): ("speech_time", "words"),
+}
+
+
+def optional_provider_needed(feature: str, provider: str, params: Mapping[str, Any]) -> bool:
+    """Potřebuje feature s parametry protokolu `params` volitelný provider?
+
+    Dvojice, kterou GUI nezná, se bere jako potřebná, jakmile má feature v protokolu
+    nějaký parametr: radši zbytečný dotaz na model než tichý výpadek sloupců.
+    """
+    rule = OPTIONAL_REQUIRES.get((feature, provider))
+    if rule is None:
+        return bool(params)
+    param, without = rule
+    return str(params.get(param, without)) != without
 
 
 # Krátké popisky do tabulek.

@@ -9,6 +9,7 @@ v jazyce aplikace.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from PySide6.QtWidgets import (
     QDialog,
@@ -38,10 +39,16 @@ def split_unit(description: str) -> tuple[str, str]:
     return m.group("text").strip(), m.group("unit").strip()
 
 
-def requires_text(requires: list[str]) -> str:
-    if not requires:
-        return tr("bez modelů")
-    return tr("potřebuje: ") + ", ".join(contract.PROVIDER_SHORT.get(r, r) for r in requires)
+def requires_text(requires: list[str], optional: Sequence[str] = ()) -> str:
+    """„potřebuje: přepis · podle parametrů: segmentace“."""
+
+    def names(providers: Sequence[str]) -> str:
+        return ", ".join(contract.PROVIDER_SHORT.get(r, r) for r in providers)
+
+    text = tr("potřebuje: ") + names(requires) if requires else tr("bez modelů")
+    if optional:
+        text += " · " + tr("podle parametrů: ") + names(optional)
+    return text
 
 
 class FeatureDetailDialog(QDialog):
@@ -85,7 +92,9 @@ class FeatureDetailDialog(QDialog):
         self._fill(info)
 
         self.footer = QLabel(
-            tr("{n} sloupců").format(n=self.table.rowCount()) + " · " + requires_text(info.requires)
+            tr("{n} sloupců").format(n=self.table.rowCount())
+            + " · "
+            + requires_text(info.requires, info.optional_requires)
         )
         self.footer.setObjectName("muted")
         layout.addWidget(self.footer)

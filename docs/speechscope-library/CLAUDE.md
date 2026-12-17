@@ -514,6 +514,34 @@ to jinde, neověřeno. Testy v `test_features_ported2.py`
 (`test_nedefinovany_formant_*`, `test_dlouhy_token_*`, `test_token_bez_*`).
 `docs/SpeechScope_prehled_feature.docx` neupraven.
 
+## Opravy po revizi feature (16. 12. 2026, pushnuto)
+Revize 15. 12. 2026, opravy schválené uživatelem. Testy `tests/test_edges.py`.
+- Beze změny běžných hodnot: `matlab_compat.resample` pro p == q vrací vstup
+  (`ddk.intensity` 1.1 padala na 16 kHz); pauzy 1.5, silent a breath 1.3:
+  práh s tolerancí `DURATION_EPS`, žádný úsek = počty a podíl 0 a délky NaN
+  (dřív `InsufficientData`); F0 1.3 `min_voiced_seconds` 1 s (0 = verze 1.2).
+- Tempo 1.2 už nemá `segments` v `requires`, ale v novém
+  `FeatureSpec.optional_requires` (jméno -> podmínka nad parametry); o plánu
+  rozhoduje `required_providers(cfg)`. `list --json` a `--params --json` mají
+  nové pole `optional_requires`.
+- Mění hodnoty, **normy MFCC, LTAS, CPP a CPPS přepočítat**:
+  `concatenate_with_spans` slévá navazující segmenty (`sv`/`su`); MFCC 2.1
+  delty i na krajích (`regression_clamped` = starý výpočet); LTAS 1.3; CPP 1.4
+  `smoothing_edges` partial (`zeros` = 1.3). Zlaté testy nastavují staré volby.
+- SNR 1.1 (17. 12. 2026, pushnuto): `acoustic.recording.snr` má `method`
+  auto | percentile | edges. Fonace = edges: medián znělých rámců (SWIPE
+  40–600 Hz) proti 10. percentilu ticha před hlasem a za ním (`edge_margin`
+  0.1, `min_background` 0.2 s, jinak InsufficientData); řeč a DDK beze změny.
+  Na 581 fonacích měla 1.0 medián 4.9 dB a 576 pod 15 dB; nově změřitelných
+  je 205, medián 29 dB, přidaný šum 20/10 dB vyjde 19.6/10.5. Ticho uvnitř
+  fonace nebrat (třepený hlas). GUI musí NaN ukázat jako „nelze změřit“.
+- Neopraveno, čeká na rozhodnutí: definice výpovědi a klauze v `nlp.py`
+  (věta začínající i končící slovesem ztratí slovesa, text za poslední tečkou
+  se nepočítá, „...“ = tři výpovědi), hlas nad
+  400 Hz na fonaci (ořez má mez natvrdo), brum jako znělost (MPT), slabiky
+  (rty, sedm, číslice), `rirv` roste s délkou. `docs/SpeechScope_prehled_feature.docx`
+  neupraven.
+
 ## Pravidla pro přenos starých skriptů
 1. Feature funkce nesmí dělat I/O – dostane `Signal`, vrátí čísla.
 2. Konstanty natvrdo → deklarované parametry.

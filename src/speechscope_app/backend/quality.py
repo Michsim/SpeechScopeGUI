@@ -16,6 +16,7 @@ v tabulce chybí.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from importlib import resources
@@ -44,6 +45,49 @@ QUALITY_FEATURES: tuple[str, ...] = (
     "acoustic.recording.clipping",
 )
 DDK_QUALITY_FEATURE = "acoustic.ddk.count"
+
+# Odstup od šumu se u fonace měří proti tichu před hlasem a za ním; těsně
+# oříznutá nahrávka ho nemá (většina fonací) a knihovna nechá sloupce prázdné
+# s důvodem v `notes`. To není vada nahrávky: GUI ukáže „nelze změřit“.
+SNR_FEATURE = "acoustic.recording.snr"
+SNR_COLUMN = f"{SNR_FEATURE}.snr_db"
+_UNEXPECTED = "neočekávaná chyba"  # tak knihovna v `notes` uvozuje pád feature
+_NOTE_HEAD = re.compile(r"[A-Za-z_]\w*(\.\w+)+=")
+
+
+def split_notes(notes: Any) -> list[tuple[str, str]]:
+    """Sloupec `notes` jako dvojice (feature, důvod); středník uvnitř důvodu nevadí."""
+    text = "" if notes is None else str(notes).strip()
+    if not text or text.lower() == "nan":
+        return []
+    out: list[tuple[str, str]] = []
+    for part in (p.strip() for p in text.split(";")):
+        if not part:
+            continue
+        if _NOTE_HEAD.match(part) or not out:
+            name, _, reason = part.partition("=")
+            out.append((name.strip(), reason.strip()))
+        else:
+            out[-1] = (out[-1][0], f"{out[-1][1]}; {part}")
+    return out
+
+
+def _is_unmeasured_snr(name: str, reason: str) -> bool:
+    return name == SNR_FEATURE and not reason.startswith(_UNEXPECTED)
+
+
+def problem_notes(notes: Any) -> str:
+    """Poznámky knihovny bez neměřitelného odstupu od šumu; prázdné = nic k řešení."""
+    return "; ".join(
+        f"{name}={reason}" if reason else name
+        for name, reason in split_notes(notes)
+        if not _is_unmeasured_snr(name, reason)
+    )
+
+
+def snr_unmeasured(notes: Any) -> str:
+    """Důvod, proč odstup od šumu nejde změřit; prázdné = změřil se, nebo se nepočítal."""
+    return next((r for n, r in split_notes(notes) if _is_unmeasured_snr(n, r)), "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,7 +317,8 @@ def assess(row: Mapping[str, Any], task: str, checks: list[Check] | None = None)
     """Neprošlé kontroly řádku tabulky, horší napřed; prázdné = v pořádku.
 
     Chybí-li sloupec nebo hodnota (NaN), kontrola se přeskočí: starý běh bez
-    feature kvality nic nehlásí. Poznámka knihovny (`notes`) je upozornění.
+    feature kvality nic nehlásí. Poznámka knihovny (`notes`) je upozornění,
+    kromě odstupu od šumu, který nejde změřit (`snr_unmeasured`).
     """
     base = _library_task(task)
     issues: list[Issue] = []
@@ -286,9 +331,8 @@ def assess(row: Mapping[str, Any], task: str, checks: list[Check] | None = None)
         level = check.level(value)
         if level:
             issues.append(Issue(check, level, value))
-    notes = row.get("notes")
-    if notes is not None and str(notes).strip() and str(notes).strip().lower() != "nan":
-        names = [part.split("=", 1)[0].strip() for part in str(notes).split(";") if part.strip()]
+    names = [name for name, _ in split_notes(problem_notes(row.get("notes")))]
+    if names:
         issues.append(Issue(NOTES_CHECK, WARN, detail=", ".join(names)))
     issues.sort(key=lambda i: (-LEVELS.index(i.level), i.check.key))
     return issues

@@ -76,6 +76,7 @@ def _params_of(name: str) -> dict[str, Any] | None:
         "version": spec["version"],
         "tasks": spec["tasks"],
         "requires": spec["requires"],
+        "optional_requires": spec.get("optional_requires", []),
         "vad": {
             "supported": False,
             "required": False,
@@ -335,9 +336,12 @@ def cmd_models_unpack(ns: argparse.Namespace) -> int:
     return 0
 
 
+SNR_FEATURE = "acoustic.recording.snr"
+
 # Sloupce kontroly kvality dostanou rozumné hodnoty, ne hash: jinak by faleška
 # náhodně hlásila krátké nebo zašuměné nahrávky. Název s „short“, „noisy“ nebo
-# „clipped“ dá hodnotu pod (nad) prahem GUI (`assets/quality.yaml`).
+# „clipped“ dá hodnotu pod (nad) prahem GUI (`assets/quality.yaml`); fonace s „tight“
+# nemá ticho kolem hlasu, takže jí chybí odstup od šumu (`cmd_extract`).
 QUALITY_VALUES: dict[str, float] = {
     "acoustic.recording.duration.total": 90.0,
     "acoustic.recording.duration.voiced": 60.0,
@@ -451,6 +455,15 @@ def cmd_extract(ns: argparse.Namespace) -> int:
                     if col.startswith(first):
                         row[col] = "nan"
                 _log(f"{path.name}: {row['notes']}", log_file, "WARNING")
+            if "tight" in stem and task == "phonation" and SNR_FEATURE in features:
+                # oříznutá fonace bez ticha kolem: odstup od šumu nejde změřit
+                reason = "odstup od šumu nelze změřit: ticha před hlasem a za ním je jen 0.05 s"
+                row["notes"] = "; ".join(
+                    n for n in (row.get("notes"), f"{SNR_FEATURE}={reason}") if n
+                )
+                for col in columns:
+                    if col.startswith(f"{SNR_FEATURE}."):
+                        row[col] = "nan"
             n_ok += 1
         rows.append(row)
         # jako knihovna: průběžný zápis před událostí file, přes .part

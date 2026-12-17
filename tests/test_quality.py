@@ -196,3 +196,52 @@ def test_vadny_soubor_prahu_da_vychozi(tmp_path: Path) -> None:
     path = tmp_path / "quality.yaml"
     path.write_text("overrides: [nesmysl", encoding="utf-8")
     assert quality.load_checks(path) == quality.default_checks()
+
+
+SNR_NOTE = (
+    "acoustic.recording.snr=odstup od šumu nelze změřit: ticha před hlasem a za ním je jen 0.05 s"
+)
+
+
+def test_nemeritelny_odstup_od_sumu_neni_problem() -> None:
+    """Knihovna 17. 12. 2026 (SNR 1.1): oříznutá fonace odstup nemá, není to vada nahrávky."""
+    assert quality.assess({"notes": SNR_NOTE}, "phonation") == []
+    assert quality.problem_notes(SNR_NOTE) == ""
+    assert quality.snr_unmeasured(SNR_NOTE).startswith("odstup od šumu nelze změřit")
+    both = f"acoustic.quality.cpp=málo; ještě něco; {SNR_NOTE}"
+    issues = quality.assess({"notes": both}, "phonation")
+    assert [i.detail for i in issues] == ["acoustic.quality.cpp"]
+    assert quality.problem_notes(both) == "acoustic.quality.cpp=málo; ještě něco"
+    # pád feature se schovat nesmí
+    crash = "acoustic.recording.snr=neočekávaná chyba: x"
+    assert quality.assess({"notes": crash}, "phonation") and not quality.snr_unmeasured(crash)
+    assert quality.snr_unmeasured(float("nan")) == "" and quality.problem_notes(None) == ""
+
+
+def test_hodnoty_ukazou_nelze_zmerit(qtbot, fake_library) -> None:  # noqa: ANN001
+    import pandas as pd
+    from PySide6.QtCore import Qt
+
+    from speechscope_app.ui.recording_detail import RecordingDetailDialog
+    from speechscope_app.ui.widgets.values_table import STATUS, ValuesModel, problem_mask
+
+    frame = pd.DataFrame(
+        {
+            "file": ["a.wav", "b.wav"],
+            "task": ["phonation"] * 2,
+            quality.SNR_COLUMN: [float("nan"), 30.0],
+            "notes": [SNR_NOTE, None],
+        }
+    )
+    assert not problem_mask(frame, "notes").any()
+    catalog = fake_library.features("phonation")
+    model = ValuesModel(frame, catalog)
+    snr = model.position(quality.SNR_COLUMN)
+    assert model.index(0, snr).data() == "nelze změřit"
+    assert "ticha před hlasem" in model.index(0, snr).data(Qt.ItemDataRole.ToolTipRole)
+    assert model.index(1, snr).data().startswith("30")
+    assert model.index(0, model.position(STATUS)).data() == "hotovo"
+    dialog = RecordingDetailDialog(frame.iloc[0].to_dict(), catalog)
+    qtbot.addWidget(dialog)
+    value = dialog.tree.topLevelItem(0).child(0).child(0)
+    assert value.text(1) == "nelze změřit"

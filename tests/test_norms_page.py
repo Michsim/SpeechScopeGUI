@@ -249,7 +249,7 @@ def test_norms_page_warns_about_changed_feature_versions(
             name="Stará",
             feature_versions={
                 "phonation": {"acoustic.quality.cpp": "1.2"},
-                "reading": {"acoustic.quality.cpp": "1.2", "acoustic.pitch.f0": "1.2"},
+                "reading": {"acoustic.quality.cpp": "1.2", "acoustic.pitch.f0": "1.3"},
             },
         ),
         controls_frame(),
@@ -258,9 +258,9 @@ def test_norms_page_warns_about_changed_feature_versions(
     qtbot.addWidget(window)
     page = window.norms_page
     assert page.current().info.name == "Stará"
-    text = page.problems.text()  # faleška má CPP 1.3 a F0 1.2
+    text = page.problems.text()  # faleška má CPP 1.4 a F0 1.3
     assert not page.problems.isHidden()
-    assert "acoustic.quality.cpp 1.2 \u2192 1.3 (Fonace, Čtení)" in text
+    assert "acoustic.quality.cpp 1.2 \u2192 1.4 (Fonace, Čtení)" in text
     assert "f0" not in text and "spočítat znovu" in text
 
 

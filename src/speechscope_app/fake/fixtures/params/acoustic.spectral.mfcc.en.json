@@ -1,13 +1,14 @@
 {
   "kind": "feature",
   "name": "acoustic.spectral.mfcc",
-  "version": "2.0",
+  "version": "2.1",
   "tasks": [
     "phonation",
     "reading",
     "spontaneous"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": true,
     "required": false,
@@ -118,9 +119,10 @@
     "delta_method": {
       "default": "regression",
       "type": "str",
-      "description": "Deltas: regression = regression line over delta_step frames (default, as 1.x); difference = c(t) − c(t − delta_step) as MATLAB; difference_padded = the same including the zero rows at the end, MATLAB verbatim",
+      "description": "Deltas: regression = slope of the regression line over delta_step frames, at region edges over the frames that exist (default); regression_clamped = the same with the edge error of versions 2.0 and 1.x; difference = c(t) − c(t − delta_step) as MATLAB; difference_padded = the same including the zero rows at the end, MATLAB verbatim",
       "choices": [
         "regression",
+        "regression_clamped",
         "difference",
         "difference_padded"
       ]

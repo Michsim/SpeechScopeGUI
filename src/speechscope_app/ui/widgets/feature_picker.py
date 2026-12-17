@@ -14,6 +14,9 @@ pro panel parametrů.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -35,6 +38,7 @@ from ... import contract
 from ...backend.library import FeatureInfo
 from ...i18n import tr
 from .. import theme
+from ..feature_detail import requires_text
 
 ROLE_KIND = Qt.ItemDataRole.UserRole  # "group" | "provider"
 ROLE_KEY = Qt.ItemDataRole.UserRole + 1  # klíč skupiny nebo jméno providera
@@ -51,10 +55,6 @@ def group_label(group: str) -> str:
 def group_short(group: str) -> str:
     """Jen druhá část popisku: „časování“."""
     return group_label(group).split(" · ", 1)[-1]
-
-
-def requires_label(requires: list[str]) -> str:
-    return ", ".join(contract.PROVIDER_SHORT.get(r, r) for r in requires)
 
 
 def feature_short(name: str) -> str:
@@ -123,9 +123,7 @@ class FeatureCard(QFrame):
             self.text.setToolTip(desc)
             layout.addWidget(self.text)
         foot = QHBoxLayout()
-        req = QLabel(
-            tr("potřebuje: ") + requires_label(info.requires) if info.requires else tr("bez modelů")
-        )
+        req = QLabel(requires_text(info.requires, info.optional_requires))
         color = theme.MUTED if info.requires else theme.OK
         req.setStyleSheet(f"color: {color}; font-size: 8.5pt;")
         foot.addWidget(req, 1)
@@ -158,6 +156,7 @@ class FeaturePicker(QWidget):
         self._features: list[FeatureInfo] = []
         self._by_name: dict[str, FeatureInfo] = {}
         self._checked: dict[str, bool] = {}
+        self._config: Mapping[str, Mapping[str, Any]] = {}  # parametry protokolu
         self._groups: list[str] = []
         self._providers: list[str] = []
         self._overridden: set[str] = set()
@@ -272,6 +271,10 @@ class FeaturePicker(QWidget):
             return
         self._providers = list(providers)
         self._rebuild_groups()
+
+    def set_config(self, config: Mapping[str, Mapping[str, Any]]) -> None:
+        """Parametry protokolu: rozhodují o providerech z `optional_requires`."""
+        self._config = config
 
     def count(self) -> int:
         return len(self._features)
@@ -431,7 +434,7 @@ class FeaturePicker(QWidget):
         """Místo karet feature: kdo provider potřebuje."""
         self._clear_cards()
         self.group_title.setText(contract.PROVIDER_LABELS.get(provider, provider))
-        users = [f for f in self._features if provider in f.requires]
+        users = [f for f in self._features if provider in f.required_providers(self._config)]
         chosen = [f for f in users if self._checked[f.name]]
         self.group_count.setText(
             tr("potřebuje ho {n} z {total} vybraných").format(n=len(chosen), total=len(users))
@@ -499,7 +502,11 @@ class FeaturePicker(QWidget):
             case "none":
                 names = set()
             case "nomodels":
-                names = {f.name for f in self._features if not contract.needs_models(f.requires)}
+                names = {
+                    f.name
+                    for f in self._features
+                    if not contract.needs_models(f.required_providers(self._config))
+                }
             case "notranscript":
                 names = {
                     f.name for f in self._features if not ({"transcript", "nlp"} & set(f.requires))

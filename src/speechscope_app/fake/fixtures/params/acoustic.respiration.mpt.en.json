@@ -6,6 +6,7 @@
     "phonation"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,

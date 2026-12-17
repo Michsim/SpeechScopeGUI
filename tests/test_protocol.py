@@ -140,3 +140,16 @@ def test_describe_and_unique_name(tmp_path: Path) -> None:
     assert second == folder / "test-2.yaml"
     third = import_protocol(proto, folder, existing, overwrite=True)
     assert third == first
+
+
+def test_volitelny_provider_podle_parametru(fake_library) -> None:  # noqa: ANN001
+    """Tempo řeči chce segmentaci jen s `speech_time` jiným než words (knihovna 16. 12. 2026)."""
+    name = "acoustic.timing.speech_rate"
+    catalog = fake_library.features("reading")
+    info = next(f for f in catalog if f.name == name)
+    assert info.requires == ["transcript"] and info.optional_requires == ["segments"]
+    assert summarize([name], catalog).providers == ["transcript"]
+    config = {name: {"speech_time": "words"}}
+    assert summarize([name], catalog, config=config).providers == ["transcript"]
+    config = {name: {"speech_time": "segments_in_words"}}
+    assert "segments" in summarize([name], catalog, config=config).providers

@@ -9,6 +9,7 @@
     "requires": [
       "phonemes"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "f1a": "F1 samohlásky /a/, střed shluku (Hz)",
@@ -46,6 +47,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "syllables": "Počet slabik, které detektor v nahrávce našel",
@@ -67,6 +69,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "Zpomalování DDK: sklon robustního trendu rozestupů slabik (s na slabiku); kladný = zpomaluje",
     "outputs": {},
     "columns": [
@@ -75,13 +78,14 @@
   },
   {
     "name": "acoustic.ddk.intensity",
-    "version": "1.0",
+    "version": "1.1",
     "tasks": [
       "ddk"
     ],
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "slope": "Sklon robustního trendu obálky intenzity od první exploze po konec posledního vokálu (dB/s)",
@@ -101,6 +105,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "Tempo DDK: počet slabik za sekundu mezi prvním a posledním V (slabiky/s)",
     "outputs": {},
     "columns": [
@@ -116,6 +121,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "Nepravidelnost DDK: směrodatná odchylka rozestupů slabik kolem robustního lineárního trendu (s); nižší = pravidelnější",
     "outputs": {},
     "columns": [
@@ -131,6 +137,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "median": "Medián doby nástupu hlasu, od exploze po začátek vokálu (ms)",
@@ -150,6 +157,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "Relativní délka vokálu: medián (O − V) / (O − E) přes slabiky (0–1)",
     "outputs": {},
     "columns": [
@@ -164,6 +172,7 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "median": "Medián relativní intenzity ve znělé řeči (dB)",
@@ -182,7 +191,7 @@
   },
   {
     "name": "acoustic.pauses.all",
-    "version": "1.4",
+    "version": "1.5",
     "tasks": [
       "reading",
       "spontaneous"
@@ -190,12 +199,13 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "count": "Počet pauz (-)",
       "per_minute": "Pauzy za minutu nahrávky (1/min)",
       "ratio": "Podíl času pauz na délce nahrávky (%)",
-      "median": "Medián délky pauz (ms)",
+      "median": "Medián délky pauz (ms); NaN, když žádný úsek není",
       "mean": "Průměr délky pauz (ms)",
       "std": "Směrodatná odchylka délky pauz (ms)",
       "long_count": "Počet pauz od long_pause (-)",
@@ -214,7 +224,7 @@
   },
   {
     "name": "acoustic.pauses.breath",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "reading",
       "spontaneous"
@@ -222,12 +232,13 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "count": "Počet nádechů (-)",
       "per_minute": "Nádechy za minutu nahrávky (1/min)",
       "ratio": "Podíl času nádechů na délce nahrávky (%)",
-      "median": "Medián délky nádechů (ms)",
+      "median": "Medián délky nádechů (ms); NaN, když žádný úsek není",
       "mean": "Průměr délky nádechů (ms)",
       "std": "Směrodatná odchylka délky nádechů (ms)",
       "long_count": "Počet nádechů od long_pause (-)",
@@ -246,7 +257,7 @@
   },
   {
     "name": "acoustic.pauses.silent",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "reading",
       "spontaneous"
@@ -254,12 +265,13 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "count": "Počet tichých pauz (-)",
       "per_minute": "Tiché pauzy za minutu nahrávky (1/min)",
       "ratio": "Podíl času tichých pauz na délce nahrávky (%)",
-      "median": "Medián délky tichých pauz (ms)",
+      "median": "Medián délky tichých pauz (ms); NaN, když žádný úsek není",
       "mean": "Průměr délky tichých pauz (ms)",
       "std": "Směrodatná odchylka délky tichých pauz (ms)",
       "long_count": "Počet tichých pauz od long_pause (-)",
@@ -278,12 +290,13 @@
   },
   {
     "name": "acoustic.pitch.f0",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "std": "Robustní směrodatná odchylka kontury F0, 1,4826 × MAD (půltóny)",
@@ -319,6 +332,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "median_hz": "Medián F0 fonace (Hz)",
@@ -331,13 +345,14 @@
   },
   {
     "name": "acoustic.quality.cpp",
-    "version": "1.3",
+    "version": "1.4",
     "tasks": [
       "phonation",
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "cpp": "Cepstral peak prominence (dB) - breathness",
@@ -359,6 +374,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "jitter": "Jitter: medián změn periody k mediánu periody (%)",
@@ -380,6 +396,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "psi": "Podíl rámců F0 v subharmonických úsecích, PSI (%)",
@@ -405,6 +422,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "ff0t": "Frekvence třesu F0: nejsilnější pomalá modulace kontury F0, FF0T (Hz)",
@@ -428,6 +446,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "Přerušování hlasu, DVA: součet mezer mezi znělými úseky k době od prvního do posledního hlasu (%)",
     "outputs": {},
     "columns": [
@@ -444,6 +463,7 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "fraction": "Podíl vzorků na plném rozsahu (%)",
@@ -464,6 +484,7 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "total": "Délka nahrávky (s)",
@@ -478,7 +499,7 @@
   },
   {
     "name": "acoustic.recording.snr",
-    "version": "1.0",
+    "version": "1.1",
     "tasks": [
       "ddk",
       "phonation",
@@ -486,11 +507,12 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
-      "snr_db": "Odstup řeči od pozadí: rozdíl vysokého a nízkého percentilu energie rámců (dB)",
+      "snr_db": "Odstup řeči nebo hlasu od pozadí (dB)",
       "noise_db": "Úroveň pozadí, nízký percentil energie rámců (dB proti plnému rozsahu)",
-      "speech_db": "Úroveň řeči, vysoký percentil energie rámců (dB proti plnému rozsahu)"
+      "speech_db": "Úroveň řeči nebo hlasu (dB proti plnému rozsahu)"
     },
     "columns": [
       "acoustic.recording.snr.snr_db",
@@ -505,6 +527,7 @@
       "phonation"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "mpt": "Maximální doba fonace: délka nejdelšího souvislého znělého úseku (s)",
@@ -531,6 +554,7 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "Dechová frekvence při řeči, RSR: 60 / medián odstupu začátků po sobě jdoucích nádechů (nádechy/min)",
     "outputs": {},
     "columns": [
@@ -539,13 +563,14 @@
   },
   {
     "name": "acoustic.spectral.ltas",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "phonation",
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "mean": "Těžiště LTAS, spektrální centroid (Hz)",
@@ -562,13 +587,14 @@
   },
   {
     "name": "acoustic.spectral.mfcc",
-    "version": "2.0",
+    "version": "2.1",
     "tasks": [
       "phonation",
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "mean_c1": "Průměr koeficientu c1",
@@ -685,6 +711,7 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "vsdr": "Podíl znělé řeči na celkové řeči, VSDR (-)",
@@ -699,13 +726,15 @@
   },
   {
     "name": "acoustic.timing.speech_rate",
-    "version": "1.1",
+    "version": "1.2",
     "tasks": [
       "reading",
       "spontaneous"
     ],
     "requires": [
-      "transcript",
+      "transcript"
+    ],
+    "optional_requires": [
       "segments"
     ],
     "description": "",
@@ -732,6 +761,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Hustota obsahu, poměr plnovýznamových slov k gramatickým (-)",
     "outputs": {},
     "columns": [
@@ -748,6 +778,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Podíl plnovýznamových slov na všech slovech (-)",
     "outputs": {},
     "columns": [
@@ -764,6 +795,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Podíl gramatických slov na všech slovech (-)",
     "outputs": {},
     "columns": [
@@ -780,6 +812,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Klouzavý poměr různých slov ke všem slovům, šířka okna nlp.mattr_window (-)",
     "outputs": {},
     "columns": [
@@ -796,6 +829,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Opakování frází: součet četností osmi nejčastějších 2- až 5-gramů na slovo (-)",
     "outputs": {},
     "columns": [
@@ -812,6 +846,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Průměrná bodová vzájemná informace (PMI) bigramů v klouzavém okně šířky nlp.mattr_window (bit)",
     "outputs": {},
     "columns": [
@@ -828,6 +863,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Poměr podstatných jmen ke slovesům (-)",
     "outputs": {},
     "columns": [
@@ -844,6 +880,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Shannonova entropie rozložení slov (bit)",
     "outputs": {},
     "columns": [
@@ -860,6 +897,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Souřadné věty na jednu výpověď (-)",
     "outputs": {},
     "columns": [
@@ -876,6 +914,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Souřadné a podřadné věty dohromady na jednu výpověď (-)",
     "outputs": {},
     "columns": [
@@ -892,6 +931,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Průměrná délka výpovědi ve slovech (slova/věta)",
     "outputs": {},
     "columns": [
@@ -908,6 +948,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Podřadné věty na jednu výpověď (-)",
     "outputs": {},
     "columns": [
@@ -924,6 +965,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Průměrná vzdálenost mezi řídícím a závislým slovem (slova)",
     "outputs": {},
     "columns": [

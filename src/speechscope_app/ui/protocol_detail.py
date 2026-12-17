@@ -65,7 +65,7 @@ class ProtocolDetailDialog(QDialog):
 
         pool = [f for f in catalog if proto.task in f.tasks]
         chosen = proto.select([f.name for f in pool])
-        self.summary = summarize(chosen, pool, providers)
+        self.summary = summarize(chosen, pool, providers, proto.config)
         info = QHBoxLayout()
         info.setSpacing(6)
         task = QLabel(

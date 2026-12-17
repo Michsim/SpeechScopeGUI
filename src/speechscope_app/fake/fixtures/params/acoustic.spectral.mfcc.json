@@ -1,13 +1,14 @@
 {
   "kind": "feature",
   "name": "acoustic.spectral.mfcc",
-  "version": "2.0",
+  "version": "2.1",
   "tasks": [
     "phonation",
     "reading",
     "spontaneous"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": true,
     "required": false,
@@ -118,9 +119,10 @@
     "delta_method": {
       "default": "regression",
       "type": "str",
-      "description": "Delty: regression = regresní přímka přes delta_step rámců (výchozí, jako 1.x); difference = c(t) − c(t − delta_step) jako MATLAB; difference_padded = totéž i s nulovými řádky na konci, MATLAB doslova",
+      "description": "Delty: regression = sklon regresní přímky přes delta_step rámců, na krajích úseku přes ty, které existují (výchozí); regression_clamped = totéž s chybou na krajích jako verze 2.0 a 1.x; difference = c(t) − c(t − delta_step) jako MATLAB; difference_padded = totéž i s nulovými řádky na konci, MATLAB doslova",
       "choices": [
         "regression",
+        "regression_clamped",
         "difference",
         "difference_padded"
       ]

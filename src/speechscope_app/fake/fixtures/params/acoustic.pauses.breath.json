@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pauses.breath",
-  "version": "1.2",
+  "version": "1.3",
   "tasks": [
     "reading",
     "spontaneous"
@@ -9,6 +9,7 @@
   "requires": [
     "segments"
   ],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,
@@ -22,7 +23,7 @@
     "count": "Počet nádechů (-)",
     "per_minute": "Nádechy za minutu nahrávky (1/min)",
     "ratio": "Podíl času nádechů na délce nahrávky (%)",
-    "median": "Medián délky nádechů (ms)",
+    "median": "Medián délky nádechů (ms); NaN, když žádný úsek není",
     "mean": "Průměr délky nádechů (ms)",
     "std": "Směrodatná odchylka délky nádechů (ms)",
     "long_count": "Počet nádechů od long_pause (-)",

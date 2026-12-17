@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.recording.snr",
-  "version": "1.0",
+  "version": "1.1",
   "tasks": [
     "ddk",
     "phonation",
@@ -9,6 +9,7 @@
     "spontaneous"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,
@@ -21,11 +22,21 @@
   },
   "description": "",
   "outputs": {
-    "snr_db": "Odstup řeči od pozadí: rozdíl vysokého a nízkého percentilu energie rámců (dB)",
+    "snr_db": "Odstup řeči nebo hlasu od pozadí (dB)",
     "noise_db": "Úroveň pozadí, nízký percentil energie rámců (dB proti plnému rozsahu)",
-    "speech_db": "Úroveň řeči, vysoký percentil energie rámců (dB proti plnému rozsahu)"
+    "speech_db": "Úroveň řeči nebo hlasu (dB proti plnému rozsahu)"
   },
   "params": {
+    "method": {
+      "default": "auto",
+      "type": "str",
+      "description": "Odkud se bere pozadí: percentile (tichá místa celé nahrávky, verze 1.0), edges (ticho před hlasem a za ním), auto (edges u fonace, jinak percentile)",
+      "choices": [
+        "auto",
+        "percentile",
+        "edges"
+      ]
+    },
     "frame": {
       "default": 0.025,
       "type": "float",
@@ -48,9 +59,40 @@
     "speech_percentile": {
       "default": 90.0,
       "type": "float",
-      "description": "Percentil energie rámců, který se bere jako řeč",
+      "description": "Percentil energie rámců, který se bere jako řeč (jen percentile; edges bere medián znělých rámců)",
       "ge": 0,
       "le": 100
+    },
+    "edge_margin": {
+      "default": 0.1,
+      "type": "float",
+      "description": "Odstup pozadí od prvního a posledního znělého rámce (s), jen edges",
+      "ge": 0
+    },
+    "min_background": {
+      "default": 0.2,
+      "type": "float",
+      "description": "Nejkratší celková délka pozadí (s), pod ní se neměří, jen edges",
+      "gt": 0
+    },
+    "f_min": {
+      "default": 40.0,
+      "type": "float",
+      "description": "Nejnižší F0 pro hledání hlasu (Hz), jen edges",
+      "gt": 0
+    },
+    "f_max": {
+      "default": 600.0,
+      "type": "float",
+      "description": "Nejvyšší F0 pro hledání hlasu (Hz), jen edges",
+      "gt": 0
+    },
+    "strength_threshold": {
+      "default": 0.3,
+      "type": "float",
+      "description": "Minimální síla tónu, pod kterou je rámec neznělý, jen edges",
+      "ge": 0,
+      "le": 1
     }
   }
 }

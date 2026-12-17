@@ -1,13 +1,14 @@
 {
   "kind": "feature",
   "name": "acoustic.quality.cpp",
-  "version": "1.3",
+  "version": "1.4",
   "tasks": [
     "phonation",
     "reading",
     "spontaneous"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": true,
     "required": false,
@@ -109,6 +110,15 @@
       "type": "int",
       "description": "Filter order for smoothing along quefrency (CPPS only)",
       "ge": 1
+    },
+    "smoothing_edges": {
+      "default": "partial",
+      "type": "str",
+      "description": "Time smoothing at the edges of a voiced run (CPPS only): partial (average only the frames present in the run) or zeros (missing frames count as zeros, version 1.3 and the legacy script)",
+      "choices": [
+        "partial",
+        "zeros"
+      ]
     },
     "f0_min": {
       "default": 60.0,

@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.pauses.all",
-  "version": "1.4",
+  "version": "1.5",
   "tasks": [
     "reading",
     "spontaneous"
@@ -9,6 +9,7 @@
   "requires": [
     "segments"
   ],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,
@@ -22,7 +23,7 @@
     "count": "Number of pauses (-)",
     "per_minute": "Pauses per minute of recording (1/min)",
     "ratio": "Share of pause time in the recording length (%)",
-    "median": "Median pause duration (ms)",
+    "median": "Median pause duration (ms); NaN when there is none",
     "mean": "Mean pause duration (ms)",
     "std": "Standard deviation of pause duration (ms)",
     "long_count": "Number of pauses of at least long_pause (-)",

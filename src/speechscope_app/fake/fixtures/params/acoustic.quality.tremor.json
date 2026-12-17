@@ -8,6 +8,7 @@
   "requires": [
     "phonation_f0"
   ],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,

@@ -253,7 +253,9 @@ class ProtocolEditor(QWidget):
                 providers = self._library.providers()
             except LibraryError:
                 providers = None
-        summary = summarize(self.picker.selected(), catalog, providers)
+        config = self.overrides()
+        self.picker.set_config(config)
+        summary = summarize(self.picker.selected(), catalog, providers, config)
         hint = summary.cost_hint()
         seconds = self._seconds_per_file(proto.slug())
         if seconds:
@@ -302,7 +304,7 @@ class ProtocolEditor(QWidget):
 
     def _params_changed(self, name: str, form: ParamForm) -> None:
         self._overrides[name] = form.overrides()
-        self.picker.set_overridden(self._overridden_names())
+        self._update_summary()  # parametr může přidat provider (tempo řeči a segmentace)
         self.changed.emit()
 
     def set_override(self, name: str, param: str, value: Any) -> None:

@@ -71,7 +71,8 @@ checks:
     name_en: Word count
     unit: ""
 
-  # Všechny úlohy: odstup od šumu a přebuzení.
+  # Všechny úlohy: odstup od šumu a přebuzení. U fonace se odstup měří proti tichu
+  # kolem hlasu (knihovna SNR 1.1); bez něj nejde změřit a kontrola se přeskočí.
   - key: snr
     column: acoustic.recording.snr.snr_db
     tasks: [phonation, ddk, reading, spontaneous]

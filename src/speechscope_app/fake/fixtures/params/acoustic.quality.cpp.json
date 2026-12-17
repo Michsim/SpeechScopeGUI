@@ -1,13 +1,14 @@
 {
   "kind": "feature",
   "name": "acoustic.quality.cpp",
-  "version": "1.3",
+  "version": "1.4",
   "tasks": [
     "phonation",
     "reading",
     "spontaneous"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": true,
     "required": false,
@@ -109,6 +110,15 @@
       "type": "int",
       "description": "Řád filtru pro vyhlazení v kvefrenci (jen CPPS)",
       "ge": 1
+    },
+    "smoothing_edges": {
+      "default": "partial",
+      "type": "str",
+      "description": "Časové vyhlazení na krajích znělého běhu (jen CPPS): partial (průměr jen z rámců, které v běhu jsou) nebo zeros (chybějící rámce jako nuly, verze 1.3 a starý skript)",
+      "choices": [
+        "partial",
+        "zeros"
+      ]
     },
     "f0_min": {
       "default": 60.0,

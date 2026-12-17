@@ -338,20 +338,20 @@ Přenos laboratorních skriptů běží. Hotové jsou tyhle feature:
 
 | jméno | co počítá | sloupce |
 |---|---|---|
-| `acoustic.quality.cpp` | cepstrální vrcholová prominence, rozsah F0 60–333 Hz a trend 1–50 ms jako Praat, medián jen přes znělé rámce (SWIPE, `frames`), CPPS vyhlazené uvnitř souvislých znělých běhů, u souvislé řeči s VAD, u fonace po ořezu na hlas (verze 1.3) | `cpp`, `cpps`, `voiced_fraction` |
+| `acoustic.quality.cpp` | cepstrální vrcholová prominence, rozsah F0 60–333 Hz a trend 1–50 ms jako Praat, medián jen přes znělé rámce (SWIPE, `frames`), CPPS vyhlazené uvnitř souvislých znělých běhů (na krajích jen z existujících rámců, `smoothing_edges`), u souvislé řeči s VAD, u fonace po ořezu na hlas (verze 1.4) | `cpp`, `cpps`, `voiced_fraction` |
 | `acoustic.quality.perturbation` | jitter, shimmer a HNR z analýzy fonace: okna deseti period, křížová korelace s první periodou, medián přes okna; poloha maxim korelace zpřesněná mezi vzorky (`peak_interpolation`, `none` = MATLAB originál); jen fonace (verze 2.0, dřív Praat) | `jitter`, `shimmer`, `hnr` |
 | `acoustic.pitch.phonation` | F0 prodloužené fonace (kepstrální odhad a Kalmanův filtr nad harmonickým spektrem): medián a robustní směrodatná odchylka; na fonaci nahrazuje `acoustic.pitch.f0` | `median_hz`, `std` |
 | `acoustic.quality.subharmonics` | subharmonické (hlas s dvojnásobnou periodou) ve fonaci: podíl rámců, začátek prvního úseku, poměr subharmonických k harmonickým celkem a uvnitř úseků, výskyt | `psi`, `lsi`, `shi`, `gmi`, `pas` |
 | `acoustic.quality.vocal_arrest` | přerušování hlasu ve fonaci (DVA): součet mezer mezi znělými úseky k době od prvního do posledního hlasu (%) | jedno číslo |
 | `acoustic.quality.tremor` | třes F0 a amplitudy ve fonaci: frekvence a výraznost nejsilnější pomalé modulace (pásmo `min_frequency`–`max_frequency`, výchozí 0,67–21 Hz); bez prahu, frekvence má smysl jen spolu s výrazností | `ff0t`, `pf0t`, `fat`, `pat` |
-| `acoustic.pitch.f0` | statistiky základní frekvence (SWIPE) v půltónech i Hz, kontura bez rámců na mezi hledání a mimo medián ±12 půltónů; `std` je robustní směrodatná odchylka 1,4826 × MAD, klasická je v `std_classic`; `median`, `mean`, `min` a `max` jsou v Hz, medián a průměr v půltónech nad referencí jsou v `median_st` a `mean_st`; souvislá řeč, na fonaci je `acoustic.pitch.phonation` (verze 1.2) | `std`, `std_classic`, `median`, `mean`, `max`, `min`, `median_st`, `mean_st`, `range`, `voiced_fraction` |
-| `acoustic.spectral.ltas` | tvar dlouhodobého průměrného spektra po převzorkování na 16 kHz (`analysis_fs`), u souvislé řeči s VAD | `mean`, `std`, `skew`, `kurt` |
-| `acoustic.spectral.mfcc` | statistiky MFCC c1 až c16 a jejich regresních delt, Slaneyho banka filtrů 133–6854 Hz jako MATLAB originál, výběrová std, u souvislé řeči s VAD (delty uvnitř úseků), u fonace po ořezu na hlas; MATLAB dají `filterbank=slaney delta_method=difference_padded outlier_threshold=matlab`, verzi 1.2 `filterbank=mel std_ddof=0` (verze 2.0) | 50 sloupců: `mean_c1`–`mean_c16`, `std_c1`–`std_c16`, `std_delta_c1`–`std_delta_c16`, `global_c1_16`, `global_delta_c1_16` |
-| `acoustic.timing.speech_rate` | tempo řeči ze slabik v přepisu (jádra samohlásek); řečový čas pro artikulační tempo z Whisperu, volitelně upřesněný segmentací (`speech_time`) (verze 1.1) | `speech_rate`, `articulation_rate`, `speech_rate_variability`, `word_count` |
+| `acoustic.pitch.f0` | statistiky základní frekvence (SWIPE) v půltónech i Hz, kontura bez rámců na mezi hledání a mimo medián ±12 půltónů; `std` je robustní směrodatná odchylka 1,4826 × MAD, klasická je v `std_classic`; `median`, `mean`, `min` a `max` jsou v Hz, medián a průměr v půltónech nad referencí jsou v `median_st` a `mean_st`; souvislá řeč, na fonaci je `acoustic.pitch.phonation`; pod 1 s znělých rámců (`min_voiced_seconds`) se nic nevydá (verze 1.3) | `std`, `std_classic`, `median`, `mean`, `max`, `min`, `median_st`, `mean_st`, `range`, `voiced_fraction` |
+| `acoustic.spectral.ltas` | tvar dlouhodobého průměrného spektra po převzorkování na 16 kHz (`analysis_fs`), u souvislé řeči s VAD (verze 1.3) | `mean`, `std`, `skew`, `kurt` |
+| `acoustic.spectral.mfcc` | statistiky MFCC c1 až c16 a jejich regresních delt, Slaneyho banka filtrů 133–6854 Hz jako MATLAB originál, výběrová std, u souvislé řeči s VAD (delty uvnitř úseků), u fonace po ořezu na hlas; MATLAB dají `filterbank=slaney delta_method=difference_padded outlier_threshold=matlab`, verzi 1.2 `filterbank=mel std_ddof=0 delta_method=regression_clamped` (verze 2.1) | 50 sloupců: `mean_c1`–`mean_c16`, `std_c1`–`std_c16`, `std_delta_c1`–`std_delta_c16`, `global_c1_16`, `global_delta_c1_16` |
+| `acoustic.timing.speech_rate` | tempo řeči ze slabik v přepisu (jádra samohlásek); řečový čas pro artikulační tempo z Whisperu, volitelně upřesněný segmentací (`speech_time`), jinak segmentaci nepotřebuje (verze 1.2) | `speech_rate`, `articulation_rate`, `speech_rate_variability`, `word_count` |
 | `acoustic.intensity.stats` | relativní intenzita jen ve znělých rámcích (SWIPE), bez segmentace: převzorkování na 16 kHz, horní propust 60 Hz, exponenciální obálka 20 ms s nulovou fází na celém signálu a teprve pak výběr znělých vzorků; `std` je robustní směrodatná odchylka 1,4826 × MAD. `envelope=praat` + `std_method=classic` dává verzi 2.0, `frames=all` + `envelope=moving_average` + `std_method=classic` s VAD verzi 1.0 (verze 3.0) | `median`, `mean`, `std`, `kurt`, `voiced_fraction` |
-| `acoustic.pauses.all` | všechny pauzy = všechna neřeč ze segmentace (conformer tiché pauzy i nádechy, pyannote non-speech) bez úvodu a konce; sousední úseky (ticho a navazující nádech) se slévají do jedné pauzy, `merge_adjacent=false` dá každý úsek zvlášť; dlouhé pauzy od `long_pause` (0,2 s) v témže běhu (verze 1.4, dřív `acoustic.timing.pauses`) | `count`, `per_minute`, `ratio`, `median`, `mean`, `std`, `long_count`, `long_median` |
-| `acoustic.pauses.silent` | jen tiché pauzy (`ps`, jen conformer); medián bez ořezu okrajů je DPI (verze 1.1, dřív `acoustic.timing.silences`) | stejné jako `all` |
-| `acoustic.pauses.breath` | jen pauzy s nádechem (`pb`, jen conformer); medián bez ořezu okrajů je DBI (verze 1.1, dřív `acoustic.timing.breaths`) | stejné jako `all` |
+| `acoustic.pauses.all` | všechny pauzy = všechna neřeč ze segmentace (conformer tiché pauzy i nádechy, pyannote non-speech) bez úvodu a konce; sousední úseky (ticho a navazující nádech) se slévají do jedné pauzy, `merge_adjacent=false` dá každý úsek zvlášť; dlouhé pauzy od `long_pause` (0,2 s) v témže běhu; bez jediné pauzy jsou počty a podíl 0 a délky NaN (verze 1.5, dřív `acoustic.timing.pauses`) | `count`, `per_minute`, `ratio`, `median`, `mean`, `std`, `long_count`, `long_median` |
+| `acoustic.pauses.silent` | jen tiché pauzy (`ps`, jen conformer); medián bez ořezu okrajů je DPI (verze 1.3, dřív `acoustic.timing.silences`) | stejné jako `all` |
+| `acoustic.pauses.breath` | jen pauzy s nádechem (`pb`, jen conformer); medián bez ořezu okrajů je DBI (verze 1.3, dřív `acoustic.timing.breaths`) | stejné jako `all` |
 | `acoustic.timing.rhythm` | rytmus řeči a dechu ze čtyř tříd conformeru (dřív `segmentation`) | `vsdr`, `ste`, `ssr_change` |
 | `acoustic.respiration.rate` | dechová frekvence při řeči, RSR: 60 / medián odstupu začátků po sobě jdoucích nádechů (`pb`, jen conformer), nádechy za minutu; `min_breaths` | jeden sloupec |
 | `acoustic.respiration.mpt` | maximální doba fonace: nejdelší souvislý znělý úsek podle SWIPE, výpadky do `max_gap` (0.2 s) se přemostí, druhý pokus se nepřičítá; jen fonace, bez provideru | `mpt`, `start`, `end`, `segments`, `truncated` |
@@ -366,7 +366,7 @@ Přenos laboratorních skriptů běží. Hotové jsou tyhle feature:
 | `acoustic.ddk.intensity` | sklon a variabilita obálky intenzity | `slope`, `rirv` |
 | `acoustic.ddk.count` | kolik slabik detektor našel, kolik je to celých /pa-ta-ka/ a z kolika se počítají ostatní feature; vydá se i pod `min_syllables` | `syllables`, `triplets`, `analyzed` |
 | `acoustic.recording.duration` | délka souboru a součet znělých rámců podle SWIPE (všechny úlohy, bez provideru) | `total`, `voiced`, `voiced_fraction` |
-| `acoustic.recording.snr` | odstup řeči od pozadí z percentilů energie rámců (90. − 10.), bez segmentace | `snr_db`, `noise_db`, `speech_db` |
+| `acoustic.recording.snr` | odstup řeči od pozadí z percentilů energie rámců (90. − 10.), bez segmentace; u fonace hlas proti tichu před ním a za ním, pod 0,2 s ticha NaN (verze 1.1, `method=percentile` dá 1.0) | `snr_db`, `noise_db`, `speech_db` |
 | `acoustic.recording.clipping` | podíl vzorků na plném rozsahu a špička | `fraction`, `peak_dbfs` |
 
 Tím je přenesených všech osm původních modulů a DDK. Feature
@@ -454,13 +454,13 @@ němá francouzská koncovka *-ent* o jednu víc); syntaktické feature
 u němčiny neumí sloveso na konci věty. Před prvním použitím jazyka je
 rozumné projít jednu nahrávku ručně.
 
-Intenzita, pauzy a tempo řeči potřebují segmentaci. Intenzita si VAD zapne
-vždy, protože se počítá jen z řeči, a globální `--no-vad` se na ni nevztahuje.
+Segmentaci potřebují pauzy, rytmus a dechová frekvence. Tempo řeči jen
+s `speech_time=segments` nebo `segments_in_words`, intenzita jen s `--vad`.
 
 Feature, které změnily algoritmus, mají parametr, kterým dostaneš hodnotu
 starého skriptu: CPP `f0_min=55 f0_max=500 search_offset=0.001
-trend_min_q=0 trend_max_q=0` a `--no-vad`, F0 `drop_bounds=false
-outlier_semitones=0`, tempo `syllable_method=pyphen` (řečový čas z Whisperu
+trend_min_q=0 trend_max_q=0 frames=all smoothing_edges=zeros` a `--no-vad`,
+F0 `drop_bounds=false outlier_semitones=0 min_voiced_seconds=0`, tempo `syllable_method=pyphen` (řečový čas z Whisperu
 je výchozí; `speech_time=segments_in_words` ho nechá upřesnit segmentací
 uvnitř slov, `segments` vezme celou řeč ze segmentace), artikulace
 `center_method=kmeans vowel_portion=full time_step=0.02 area_quantity=short`, pauzy
@@ -588,7 +588,8 @@ složce, a do logu se napíše, čím to vzniklo.
 Feature dostane signál složený jen z řeči, když je pro ni VAD zapnutý.
 Spolu s ním dostane i hranice řečových úseků (`Signal.spans`), takže CPP,
 LTAS a MFCC rámcují uvnitř každého úseku a rámec nikdy nepřekročí skok
-mezi dvěma kusy, které v nahrávce nesousedily. Úsek kratší než okno se
+mezi dvěma kusy, které v nahrávce nesousedily. Segmenty, které na sebe
+navazují (znělá a neznělá řeč uvnitř slova), jsou jeden úsek. Úsek kratší než okno se
 vynechá. Výchozí stav si každá feature určuje sama podle úlohy, přepíšeš
 ho takhle:
 

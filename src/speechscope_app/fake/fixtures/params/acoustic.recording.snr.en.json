@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.recording.snr",
-  "version": "1.0",
+  "version": "1.1",
   "tasks": [
     "ddk",
     "phonation",
@@ -9,6 +9,7 @@
     "spontaneous"
   ],
   "requires": [],
+  "optional_requires": [],
   "vad": {
     "supported": false,
     "required": false,
@@ -21,11 +22,21 @@
   },
   "description": "",
   "outputs": {
-    "snr_db": "Speech-to-background ratio: difference between a high and a low percentile of frame energy (dB)",
+    "snr_db": "Speech-to-background or voice-to-background ratio (dB)",
     "noise_db": "Background level, low percentile of frame energy (dB relative to full scale)",
-    "speech_db": "Speech level, high percentile of frame energy (dB relative to full scale)"
+    "speech_db": "Speech or voice level (dB relative to full scale)"
   },
   "params": {
+    "method": {
+      "default": "auto",
+      "type": "str",
+      "description": "Where the background comes from: percentile (quiet parts of the whole recording, version 1.0), edges (silence before and after the voice), auto (edges for phonation, percentile otherwise)",
+      "choices": [
+        "auto",
+        "percentile",
+        "edges"
+      ]
+    },
     "frame": {
       "default": 0.025,
       "type": "float",
@@ -48,9 +59,40 @@
     "speech_percentile": {
       "default": 90.0,
       "type": "float",
-      "description": "Percentile of frame energy taken as speech",
+      "description": "Percentile of frame energy taken as speech (percentile only; edges uses the median of voiced frames)",
       "ge": 0,
       "le": 100
+    },
+    "edge_margin": {
+      "default": 0.1,
+      "type": "float",
+      "description": "Distance of the background from the first and last voiced frame (s), edges only",
+      "ge": 0
+    },
+    "min_background": {
+      "default": 0.2,
+      "type": "float",
+      "description": "Minimum total background duration (s); below it nothing is measured, edges only",
+      "gt": 0
+    },
+    "f_min": {
+      "default": 40.0,
+      "type": "float",
+      "description": "Lowest F0 when looking for the voice (Hz), edges only",
+      "gt": 0
+    },
+    "f_max": {
+      "default": 600.0,
+      "type": "float",
+      "description": "Highest F0 when looking for the voice (Hz), edges only",
+      "gt": 0
+    },
+    "strength_threshold": {
+      "default": 0.3,
+      "type": "float",
+      "description": "Minimum pitch strength below which a frame is unvoiced, edges only",
+      "ge": 0,
+      "le": 1
     }
   }
 }

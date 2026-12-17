@@ -589,7 +589,7 @@ class ResultsPage(QWidget):
         if self._frame is None:
             return
         frame = self._frame
-        n_notes = int(frame["notes"].notna().sum()) if "notes" in frame.columns else 0
+        n_notes = int(problem_mask(frame, "notes").sum())
         n_err = int(frame["error"].notna().sum()) if "error" in frame.columns else 0
         issues = self._quality_issues(frame)
         errors = problem_mask(frame, "error")
@@ -606,7 +606,7 @@ class ResultsPage(QWidget):
             mask = levels != ""
             for col in PROBLEM_COLUMNS:
                 if col in frame.columns:
-                    mask |= frame[col].notna()
+                    mask |= problem_mask(frame, col)
             frame = frame[mask]
         index = column_index(self.catalog())
         self._fill_group_bar(index)

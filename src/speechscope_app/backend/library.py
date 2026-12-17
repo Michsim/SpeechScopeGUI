@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -134,6 +135,16 @@ class FeatureInfo:
     description: str | None
     outputs: dict[str, str]
     columns: list[str]
+    optional_requires: list[str] = field(default_factory=list)  # jen při některém nastavení
+
+    def required_providers(self, config: Mapping[str, Mapping[str, Any]]) -> list[str]:
+        """Providery, které feature potřebuje s nastavením protokolu `config`."""
+        params = config.get(self.name) or {}
+        return self.requires + [
+            p
+            for p in self.optional_requires
+            if contract.optional_provider_needed(self.name, p, params)
+        ]
 
     @property
     def domain(self) -> str:
@@ -153,6 +164,7 @@ class FeatureInfo:
             description=item.get("description"),
             outputs=dict(item.get("outputs", {})),
             columns=list(item.get("columns", [])),
+            optional_requires=list(item.get("optional_requires", [])),
         )
 
 

@@ -9,6 +9,7 @@
     "requires": [
       "phonemes"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "f1a": "F1 of vowel /a/, cluster centre (Hz)",
@@ -46,6 +47,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "syllables": "Number of syllables the detector found in the recording",
@@ -67,6 +69,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "DDK slowing: slope of the robust trend of syllable intervals (s per syllable); positive = slowing down",
     "outputs": {},
     "columns": [
@@ -75,13 +78,14 @@
   },
   {
     "name": "acoustic.ddk.intensity",
-    "version": "1.0",
+    "version": "1.1",
     "tasks": [
       "ddk"
     ],
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "slope": "Slope of the robust trend of the intensity envelope from the first burst to the end of the last vowel (dB/s)",
@@ -101,6 +105,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "DDK rate: syllables per second between the first and the last vowel onset (syllables/s)",
     "outputs": {},
     "columns": [
@@ -116,6 +121,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "DDK irregularity: standard deviation of syllable intervals around a robust linear trend (s); lower = more regular",
     "outputs": {},
     "columns": [
@@ -131,6 +137,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "median": "Median voice onset time, from the burst to the vowel onset (ms)",
@@ -150,6 +157,7 @@
     "requires": [
       "ddk_events"
     ],
+    "optional_requires": [],
     "description": "Relative vowel length: median of (O − V) / (O − E) over syllables (0–1)",
     "outputs": {},
     "columns": [
@@ -164,6 +172,7 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "median": "Median of relative intensity in voiced speech (dB)",
@@ -182,7 +191,7 @@
   },
   {
     "name": "acoustic.pauses.all",
-    "version": "1.4",
+    "version": "1.5",
     "tasks": [
       "reading",
       "spontaneous"
@@ -190,12 +199,13 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "count": "Number of pauses (-)",
       "per_minute": "Pauses per minute of recording (1/min)",
       "ratio": "Share of pause time in the recording length (%)",
-      "median": "Median pause duration (ms)",
+      "median": "Median pause duration (ms); NaN when there is none",
       "mean": "Mean pause duration (ms)",
       "std": "Standard deviation of pause duration (ms)",
       "long_count": "Number of pauses of at least long_pause (-)",
@@ -214,7 +224,7 @@
   },
   {
     "name": "acoustic.pauses.breath",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "reading",
       "spontaneous"
@@ -222,12 +232,13 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "count": "Number of breaths (-)",
       "per_minute": "Breaths per minute of recording (1/min)",
       "ratio": "Share of breath time in the recording length (%)",
-      "median": "Median breath duration (ms)",
+      "median": "Median breath duration (ms); NaN when there is none",
       "mean": "Mean breath duration (ms)",
       "std": "Standard deviation of breath duration (ms)",
       "long_count": "Number of breaths of at least long_pause (-)",
@@ -246,7 +257,7 @@
   },
   {
     "name": "acoustic.pauses.silent",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "reading",
       "spontaneous"
@@ -254,12 +265,13 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "count": "Number of silent pauses (-)",
       "per_minute": "Silent pauses per minute of recording (1/min)",
       "ratio": "Share of silent pause time in the recording length (%)",
-      "median": "Median silent pause duration (ms)",
+      "median": "Median silent pause duration (ms); NaN when there is none",
       "mean": "Mean silent pause duration (ms)",
       "std": "Standard deviation of silent pause duration (ms)",
       "long_count": "Number of silent pauses of at least long_pause (-)",
@@ -278,12 +290,13 @@
   },
   {
     "name": "acoustic.pitch.f0",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "std": "Robust standard deviation of the F0 contour, 1.4826 × MAD (semitones)",
@@ -319,6 +332,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "median_hz": "Median F0 of the phonation (Hz)",
@@ -331,13 +345,14 @@
   },
   {
     "name": "acoustic.quality.cpp",
-    "version": "1.3",
+    "version": "1.4",
     "tasks": [
       "phonation",
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "cpp": "Cepstral peak prominence (dB)",
@@ -359,6 +374,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "jitter": "Jitter: median period change relative to the median period (%)",
@@ -380,6 +396,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "psi": "Proportion of F0 frames in subharmonic intervals, PSI (%)",
@@ -405,6 +422,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "ff0t": "F0 tremor frequency: the strongest slow modulation of the F0 contour, FF0T (Hz)",
@@ -428,6 +446,7 @@
     "requires": [
       "phonation_f0"
     ],
+    "optional_requires": [],
     "description": "Voice breaks, DVA: sum of gaps between voiced segments relative to the time from the first to the last voicing (%)",
     "outputs": {},
     "columns": [
@@ -444,6 +463,7 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "fraction": "Share of samples at full scale (%)",
@@ -464,6 +484,7 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "total": "Recording length (s)",
@@ -478,7 +499,7 @@
   },
   {
     "name": "acoustic.recording.snr",
-    "version": "1.0",
+    "version": "1.1",
     "tasks": [
       "ddk",
       "phonation",
@@ -486,11 +507,12 @@
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
-      "snr_db": "Speech-to-background ratio: difference between a high and a low percentile of frame energy (dB)",
+      "snr_db": "Speech-to-background or voice-to-background ratio (dB)",
       "noise_db": "Background level, low percentile of frame energy (dB relative to full scale)",
-      "speech_db": "Speech level, high percentile of frame energy (dB relative to full scale)"
+      "speech_db": "Speech or voice level (dB relative to full scale)"
     },
     "columns": [
       "acoustic.recording.snr.snr_db",
@@ -505,6 +527,7 @@
       "phonation"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "mpt": "Maximum phonation time: length of the longest continuous voiced segment (s)",
@@ -531,6 +554,7 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "Rate of speech respiration, RSR: 60 / median interval between the onsets of consecutive breaths (breaths/min)",
     "outputs": {},
     "columns": [
@@ -539,13 +563,14 @@
   },
   {
     "name": "acoustic.spectral.ltas",
-    "version": "1.2",
+    "version": "1.3",
     "tasks": [
       "phonation",
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "mean": "LTAS centre of gravity, spectral centroid (Hz)",
@@ -562,13 +587,14 @@
   },
   {
     "name": "acoustic.spectral.mfcc",
-    "version": "2.0",
+    "version": "2.1",
     "tasks": [
       "phonation",
       "reading",
       "spontaneous"
     ],
     "requires": [],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "mean_c1": "Mean of coefficient c1",
@@ -685,6 +711,7 @@
     "requires": [
       "segments"
     ],
+    "optional_requires": [],
     "description": "",
     "outputs": {
       "vsdr": "Share of voiced speech in total speech, VSDR (-)",
@@ -699,13 +726,15 @@
   },
   {
     "name": "acoustic.timing.speech_rate",
-    "version": "1.1",
+    "version": "1.2",
     "tasks": [
       "reading",
       "spontaneous"
     ],
     "requires": [
-      "transcript",
+      "transcript"
+    ],
+    "optional_requires": [
       "segments"
     ],
     "description": "",
@@ -732,6 +761,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Content density, ratio of open-class to closed-class words (-)",
     "outputs": {},
     "columns": [
@@ -748,6 +778,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Share of content words among all words (-)",
     "outputs": {},
     "columns": [
@@ -764,6 +795,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Share of function words among all words (-)",
     "outputs": {},
     "columns": [
@@ -780,6 +812,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Moving-average type-token ratio, window width nlp.mattr_window (-)",
     "outputs": {},
     "columns": [
@@ -796,6 +829,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Phrase repetition: sum of the counts of the eight most frequent 2- to 5-grams per word (-)",
     "outputs": {},
     "columns": [
@@ -812,6 +846,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Mean pointwise mutual information (PMI) of bigrams in a moving window of width nlp.mattr_window (bit)",
     "outputs": {},
     "columns": [
@@ -828,6 +863,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Noun-to-verb ratio (-)",
     "outputs": {},
     "columns": [
@@ -844,6 +880,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Shannon entropy of the word distribution (bit)",
     "outputs": {},
     "columns": [
@@ -860,6 +897,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Coordinate clauses per utterance (-)",
     "outputs": {},
     "columns": [
@@ -876,6 +914,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Coordinate and subordinate clauses together per utterance (-)",
     "outputs": {},
     "columns": [
@@ -892,6 +931,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Mean length of utterance in words (words/sentence)",
     "outputs": {},
     "columns": [
@@ -908,6 +948,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Subordinate clauses per utterance (-)",
     "outputs": {},
     "columns": [
@@ -924,6 +965,7 @@
     "requires": [
       "nlp"
     ],
+    "optional_requires": [],
     "description": "Mean distance between a head and its dependent word (words)",
     "outputs": {},
     "columns": [

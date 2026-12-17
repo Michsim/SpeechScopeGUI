@@ -2012,7 +2012,9 @@ class BatchPage(QWidget):
             providers = self._library.providers()
         except LibraryError:
             return []
-        summary = summarize(proto.select([f.name for f in catalog]), catalog, providers)
+        summary = summarize(
+            proto.select([f.name for f in catalog]), catalog, providers, proto.config
+        )
         state = self._doctor.get("providers", {})
         return [p for p in summary.providers if p in state and not state[p].get("ready")]
 

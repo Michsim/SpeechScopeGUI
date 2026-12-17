@@ -1228,6 +1228,23 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   Dimenze Prozódie (F0 SD, SD intenzity) a Pauzy (medián pauz) mají jiné hodnoty: normy
   a hodnocení přepočítat; změnu verzí GUI hlásí samo, jednotku sloupce bere z popisu.
   Fixtury a kopie dokumentace obnovené 10. 12. 2026.
+- Opravy feature a SNR 1.1 (knihovna 16. a 17. 12. 2026, verze stále 0.4.0):
+  MFCC 2.1 (delty na krajích, `regression_clamped` = starý výpočet), LTAS 1.3
+  a CPP 1.4 (`smoothing_edges`) mají jiné hodnoty, navazující `sv`/`su` jsou jeden
+  úsek VAD: normy i hodnocení přepočítat (CPP je v dimenzi Kvalita hlasu), verze
+  GUI hlásí samo. Beze změny běžných hodnot: pauzy 1.5 / 1.3 / 1.3 (žádná pauza =
+  počty 0 a délky NaN, bez poznámky), F0 1.3 (`min_voiced_seconds`), ddk.intensity 1.1.
+  **SNR u fonace** se měří proti tichu před hlasem a za ním; bez něj (většina
+  oříznutých fonací) je NaN s důvodem v `notes`. GUI to nebere jako problém:
+  `quality.problem_notes` (poznámky bez něj, i `problem_mask`), `snr_unmeasured`
+  (důvod), v Hodnotách a v detailu nahrávky „nelze změřit“; pád feature
+  („neočekávaná chyba“) se hlásí dál. SNR fonace ze starších běhů (1.0) je falešně
+  nízké a nahrávky vycházejí nepoužitelné, pomůže jen přepočet.
+  **Tempo řeči 1.2** má segmentaci v novém poli `optional_requires` (jen když
+  `speech_time` není words); podmínku knihovna nehlásí, je v
+  `contract.OPTIONAL_REQUIRES`, `FeatureInfo.required_providers(config)`
+  a `summarize(…, config)` podle ní skládají providery. Faleška: fonace s „tight“
+  v názvu nemá SNR. Fixtury a kopie dokumentace obnovené 17. 12. 2026.
 - Knihovna zapisuje `features.csv` průběžně po každé nahrávce (přes
   `.part` a přejmenování). Po Zrušit nebo chybě GUI ukáže částečnou
   tabulku. Soubor nesmí být během běhu otevřený v Excelu, **ani GUI ho
