@@ -67,7 +67,10 @@ def test_chybejici_sloupec_se_preskoci_a_poznamka_je_upozorneni() -> None:
 
 def test_ddk_a_spontanni_slova_a_prebuzeni() -> None:
     ddk = quality.assess({"acoustic.ddk.count.triplets": 2}, "ddk")
-    assert ddk and ddk[0].level == quality.BAD and "2 < 3" in ddk[0].text()
+    assert ddk and ddk[0].level == quality.BAD and "2 < 6" in ddk[0].text()
+    for triplets, level in ((5, quality.BAD), (6, quality.WARN), (7, quality.WARN), (8, "")):
+        row = {"acoustic.ddk.count.triplets": triplets}
+        assert quality.level_of(quality.assess(row, "ddk")) == level
     words = quality.assess({"acoustic.timing.speech_rate.word_count": 70}, "spontaneous")
     assert [i.level for i in words] == [quality.WARN]
     assert quality.assess({"acoustic.timing.speech_rate.word_count": 70}, "reading") == []
@@ -245,3 +248,10 @@ def test_hodnoty_ukazou_nelze_zmerit(qtbot, fake_library) -> None:  # noqa: ANN0
     qtbot.addWidget(dialog)
     value = dialog.tree.topLevelItem(0).child(0).child(0)
     assert value.text(1) == "nelze změřit"
+
+
+def test_fonace_pod_tri_sekundy_je_nepouzitelna() -> None:
+    """Soubor pod 3 s knihovna (provider phonation_f0) nehodnotí."""
+    for total, level in ((2.9, quality.BAD), (3.0, quality.WARN), (4.9, quality.WARN), (5.0, "")):
+        row = {"acoustic.recording.duration.total": total}
+        assert quality.level_of(quality.assess(row, "phonation")) == level

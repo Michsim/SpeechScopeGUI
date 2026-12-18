@@ -11,12 +11,13 @@ format: 1
 
 checks:
   # Fonace: tón má trvat aspoň 5 s; znělá část je délka bez ticha kolem.
+  # Soubor pod 3 s provider phonation_f0 nehodnotí (F0, jitter, HNR, třes…), proto červená.
   - key: phonation_total
     column: acoustic.recording.duration.total
     tasks: [phonation]
     kind: min
     warn: 5
-    bad: 2
+    bad: 3
     name: Délka nahrávky
     name_en: Recording length
     unit: s
@@ -30,13 +31,14 @@ checks:
     name_en: Voiced part
     unit: s
 
-  # DDK: aspoň pět celých /pa-ta-ka/, jinak jsou tempo i pravidelnost z mála.
+  # DDK: pod 18 slabik (6× /pa-ta-ka/, ddk_events.min_syllables) knihovna tempo,
+  # pravidelnost ani VOT nevydá, proto červená; do osmi opakování jsou z mála.
   - key: ddk_triplets
     column: acoustic.ddk.count.triplets
     tasks: [ddk]
     kind: min
-    warn: 5
-    bad: 3
+    warn: 8
+    bad: 6
     name: Opakování /pataka/
     name_en: /pataka/ repetitions
     unit: ""

@@ -360,7 +360,7 @@ def test_norm_quality_warning_dialog_and_exclusion(qtbot: QtBot, settings: AppSe
     assert dialog.excluded() == []  # nic samo
     assert dialog.exclude_bad() == 1
     assert [e.key for e in dialog.excluded()] == [("HC000", "phonation")]
-    assert "délka nahrávky 1.5 s < 2 s" in dialog.excluded()[0].reason
+    assert "délka nahrávky 1.5 s < 3 s" in dialog.excluded()[0].reason
     dialog.all_rows.click()
     assert dialog.table.rowCount() == 120
     page.save_excluded(dialog.norm, dialog.excluded())
