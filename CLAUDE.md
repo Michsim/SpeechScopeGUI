@@ -1031,8 +1031,9 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   `acoustic.recording` = „Akustika · nahrávka“ v `GROUP_LABELS`.
 - **Prahy** jsou v `assets/quality.yaml` (`backend/quality.py`: `Check`
   s `column`, `tasks`, `kind` min|max, `warn` žlutá, `bad` červená; vlastní
-  úloha se kontroluje podle `base`): fonace délka i znělá část < 5 s (bad < 2),
-  DDK trojic /pataka/ < 5 (bad < 3), čtení délka < 20 s (bad < 10), spontánní
+  úloha se kontroluje podle `base`): fonace délka < 5 s (bad < 3, od 17. 12. 2026: kratší soubor `phonation_f0` nehodnotí)
+  a znělá část < 5 s (bad < 2),
+  DDK trojic /pataka/ < 8 (bad < 6, od 17. 12. 2026: pod 18 slabik knihovna DDK feature nevydá), čtení délka < 20 s (bad < 10), spontánní
   délka < 60 s (bad < 30) a slov < 100 (bad < 50), všude SNR < 20 dB (bad < 10)
   a přebuzení > 0,1 % (bad > 1 %). Rozhodnuto: prahy výchozí a **společné pro
   celou aplikaci**, mění se v dialogu Prahy kontroly kvality (`ui/quality_dialog.py`,
@@ -1245,6 +1246,15 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   `contract.OPTIONAL_REQUIRES`, `FeatureInfo.required_providers(config)`
   a `summarize(…, config)` podle ní skládají providery. Faleška: fonace s „tight“
   v názvu nemá SNR. Fixtury a kopie dokumentace obnovené 17. 12. 2026.
+- LTAS 1.4 (knihovna 18. 12. 2026, `e6d50a9`, verze stále 0.4.0): `acoustic.spectral.ltas`
+  u fonace nejdřív ořízne ticho před hlasem a za ním jako CPP a MFCC (nové parametry
+  `trim_silence`, `trim_margin`; `never` dá hodnotu 1.3), u čtení a spontánní řeči beze
+  změny. Čisté digitální ticho tvar spektra nemění, projeví se jen ticho se šumem: na 195
+  fonacích s málo tichem se hodnoty nehnuly (posun do 0,01 SD). Verzi 1.3 → 1.4 GUI hlásí
+  samo. Týž pokus (18. 12. 2026, 200 fonací): pevné 10s okno ani ořez krajů fonace hlavní
+  feature nemění, proto se nezavedly; frekvence třesu (`ff0t`, `fat`) je nestabilní
+  (vybírá jedinou nejsilnější stopu), spolehlivější je jen hloubka (`pf0t`, `pat`).
+  Fixtury a kopie dokumentace obnovené 18. 12. 2026.
 - Knihovna zapisuje `features.csv` průběžně po každé nahrávce (přes
   `.part` a přejmenování). Po Zrušit nebo chybě GUI ukáže částečnou
   tabulku. Soubor nesmí být během běhu otevřený v Excelu, **ani GUI ho

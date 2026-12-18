@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.spectral.ltas",
-  "version": "1.3",
+  "version": "1.4",
   "tasks": [
     "phonation",
     "reading",
@@ -26,6 +26,22 @@
     "kurt": "Špičatost LTAS (-)"
   },
   "params": {
+    "trim_silence": {
+      "default": "phonation",
+      "type": "str",
+      "description": "Ořez ticha před prvním a za posledním znělým rámcem (SWIPE, nastavení jako F0): phonation (jen u fonace), always, never. S VAD se neuplatní",
+      "choices": [
+        "phonation",
+        "always",
+        "never"
+      ]
+    },
+    "trim_margin": {
+      "default": 0.05,
+      "type": "float",
+      "description": "Rezerva ořezu před hlasem a za ním (s)",
+      "ge": 0
+    },
     "window_length": {
       "default": 0.05,
       "type": "float",

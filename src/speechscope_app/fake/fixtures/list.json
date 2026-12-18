@@ -563,7 +563,7 @@
   },
   {
     "name": "acoustic.spectral.ltas",
-    "version": "1.3",
+    "version": "1.4",
     "tasks": [
       "phonation",
       "reading",
