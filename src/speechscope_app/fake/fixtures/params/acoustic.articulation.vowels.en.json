@@ -10,6 +10,7 @@
     "phonemes"
   ],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.articulation.vowels",
   "vad": {
     "supported": false,
     "required": false,

@@ -8,6 +8,7 @@
   ],
   "requires": [],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.pitch.f0",
   "vad": {
     "supported": true,
     "required": false,

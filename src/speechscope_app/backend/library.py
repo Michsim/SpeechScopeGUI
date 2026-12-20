@@ -90,11 +90,28 @@ def creation_flags() -> int:
     return 0
 
 
+LAUNCHER = "speechscope_cli.py"  # zapisuje packaging/build.ps1 vedle python.exe
+
+
+def with_launcher(command: list[str]) -> list[str]:
+    """Uložený příkaz `python -m speechscope.cli` převede na spouštěč, když u toho Pythonu je.
+
+    Nastavení ukládalo i výchozí příkaz, takže po přeinstalaci na nativně přeloženou
+    knihovnu zůstal starý tvar a knihovna končila „No code object available“ (20. 12. 2026).
+    """
+    if len(command) >= 3 and command[1:3] == ["-m", "speechscope.cli"]:
+        script = Path(command[0]).parent / LAUNCHER
+        if script.is_file():
+            return [command[0], str(script), *command[3:]]
+    return command
+
+
 def find_default_command() -> list[str] | None:
     """Kde hledat knihovnu, když uživatel nic nenastavil.
 
     1. Prostředí přibalené k zabalené aplikaci (`speechscope-lib/` vedle exe):
-       samostatný Python s knihovnou, spouští se `python -m speechscope.cli`,
+       samostatný Python s knihovnou, spouští se `python speechscope_cli.py`
+       (starší instalace bez spouštěče `python -m speechscope.cli`),
        protože launcher `speechscope.exe` má v sobě absolutní cestu z build
        stroje. Venv se `Scripts\\speechscope.exe` bereme jako zálohu.
     2. `speechscope` na PATH.
@@ -103,6 +120,10 @@ def find_default_command() -> list[str] | None:
         lib = Path(sys.executable).parent / "speechscope-lib"
         python = lib / "python.exe"
         if python.is_file():
+            # spouštěč od 20. 12. 2026: nativně přeložená knihovna (.pyd) přes `-m` nejde
+            script = lib / LAUNCHER
+            if script.is_file():
+                return [str(python), str(script)]
             return [str(python), "-m", "speechscope.cli"]
         launcher = lib / "Scripts" / "speechscope.exe"
         if launcher.is_file():

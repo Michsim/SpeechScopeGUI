@@ -9,6 +9,7 @@
   ],
   "requires": [],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.quality.cpp",
   "vad": {
     "supported": true,
     "required": false,

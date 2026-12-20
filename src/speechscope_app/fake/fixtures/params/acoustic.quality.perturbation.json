@@ -9,6 +9,7 @@
     "phonation_f0"
   ],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.quality.perturbation",
   "vad": {
     "supported": false,
     "required": false,

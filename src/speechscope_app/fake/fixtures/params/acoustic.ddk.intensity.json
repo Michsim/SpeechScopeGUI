@@ -9,6 +9,7 @@
     "ddk_events"
   ],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.ddk.intensity",
   "vad": {
     "supported": false,
     "required": false,

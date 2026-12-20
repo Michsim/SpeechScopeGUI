@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import i18n
-from ..backend import edition
+from ..backend import edition, library
 from ..backend.settings import AppSettings
 from ..i18n import tr
 
@@ -124,7 +124,9 @@ class SettingsDialog(QDialog):
 
     def accept(self) -> None:
         text = self.library.text().strip()
-        self.settings.library_command = text.split() if text else None
+        # výchozí příkaz se neukládá: po přeinstalaci by zůstal starý tvar
+        default = " ".join(library.find_default_command() or [])
+        self.settings.library_command = text.split() if text and text != default else None
         self.settings.models_dir = Path(self.models.text().strip())
         self.settings.work_root = Path(self.work.text().strip())
         if edition.allows_advanced():  # ve Free se uložená volba nepřepisuje

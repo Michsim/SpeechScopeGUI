@@ -107,6 +107,8 @@ def N_(text: str) -> str:  # noqa: N802
     return text
 
 
+_PLACEHOLDER = re.compile(r"(\{[^{}]*\})")
+
 _FREE_WORDS = {
     "cs": (("FEATURE", "MĚŘENÍ"), ("Feature", "Měření"), ("feature", "měření")),
     "en": (
@@ -122,10 +124,17 @@ _FREE_WORDS = {
 
 @lru_cache(maxsize=4096)
 def _free_words(text: str, language: str) -> str:
-    for old, new in _FREE_WORDS.get(language, ()):
-        if old in text:
-            text = re.sub(rf"\b{old}\b", new, text)
-    return text
+    words = _FREE_WORDS.get(language, ())
+    if not any(old in text for old, _ in words):
+        return text
+    # Zástupné symboly ({features}, {feature}) se nesmí změnit: volající je plní jménem
+    # a „{measures}“ by ve format() skončilo KeyError (anglické Free, 20. 12. 2026).
+    parts = _PLACEHOLDER.split(text)
+    for i in range(0, len(parts), 2):
+        for old, new in words:
+            if old in parts[i]:
+                parts[i] = re.sub(rf"\b{old}\b", new, parts[i])
+    return "".join(parts)
 
 
 # Texty, které má edice Free jinak (zdrojový český text → český text Free); „měření“ je

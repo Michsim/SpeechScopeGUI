@@ -10,6 +10,7 @@
     "segments"
   ],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.respiration.rate",
   "vad": {
     "supported": false,
     "required": false,

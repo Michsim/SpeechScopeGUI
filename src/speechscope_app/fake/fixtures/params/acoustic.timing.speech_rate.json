@@ -12,6 +12,7 @@
   "optional_requires": [
     "segments"
   ],
+  "module": "speechscope.features.acoustic.timing.speech_rate",
   "vad": {
     "supported": false,
     "required": false,

@@ -10,6 +10,7 @@
       "phonemes"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.articulation.vowels",
     "description": "",
     "outputs": {
       "f1a": "F1 samohlásky /a/, střed shluku (Hz)",
@@ -48,6 +49,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.count",
     "description": "",
     "outputs": {
       "syllables": "Počet slabik, které detektor v nahrávce našel",
@@ -70,6 +72,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.deceleration",
     "description": "Zpomalování DDK: sklon robustního trendu rozestupů slabik (s na slabiku); kladný = zpomaluje",
     "outputs": {},
     "columns": [
@@ -86,6 +89,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.intensity",
     "description": "",
     "outputs": {
       "slope": "Sklon robustního trendu obálky intenzity od první exploze po konec posledního vokálu (dB/s)",
@@ -106,6 +110,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.rate",
     "description": "Tempo DDK: počet slabik za sekundu mezi prvním a posledním V (slabiky/s)",
     "outputs": {},
     "columns": [
@@ -122,6 +127,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.regularity",
     "description": "Nepravidelnost DDK: směrodatná odchylka rozestupů slabik kolem robustního lineárního trendu (s); nižší = pravidelnější",
     "outputs": {},
     "columns": [
@@ -138,6 +144,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.vot",
     "description": "",
     "outputs": {
       "median": "Medián doby nástupu hlasu, od exploze po začátek vokálu (ms)",
@@ -158,6 +165,7 @@
       "ddk_events"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.ddk.vowel_length",
     "description": "Relativní délka vokálu: medián (O − V) / (O − E) přes slabiky (0–1)",
     "outputs": {},
     "columns": [
@@ -173,6 +181,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.intensity.stats",
     "description": "",
     "outputs": {
       "median": "Medián relativní intenzity ve znělé řeči (dB)",
@@ -200,6 +209,7 @@
       "segments"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.pauses.all",
     "description": "",
     "outputs": {
       "count": "Počet pauz (-)",
@@ -233,6 +243,7 @@
       "segments"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.pauses.breath",
     "description": "",
     "outputs": {
       "count": "Počet nádechů (-)",
@@ -266,6 +277,7 @@
       "segments"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.pauses.silent",
     "description": "",
     "outputs": {
       "count": "Počet tichých pauz (-)",
@@ -297,6 +309,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.pitch.f0",
     "description": "",
     "outputs": {
       "std": "Robustní směrodatná odchylka kontury F0, 1,4826 × MAD (půltóny)",
@@ -333,6 +346,7 @@
       "phonation_f0"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.pitch.phonation",
     "description": "",
     "outputs": {
       "median_hz": "Medián F0 fonace (Hz)",
@@ -353,6 +367,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.quality.cpp",
     "description": "",
     "outputs": {
       "cpp": "Cepstral peak prominence (dB) - breathness",
@@ -375,6 +390,7 @@
       "phonation_f0"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.quality.perturbation",
     "description": "",
     "outputs": {
       "jitter": "Jitter: medián změn periody k mediánu periody (%)",
@@ -397,6 +413,7 @@
       "phonation_f0"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.quality.subharmonics",
     "description": "",
     "outputs": {
       "psi": "Podíl rámců F0 v subharmonických úsecích, PSI (%)",
@@ -423,6 +440,7 @@
       "phonation_f0"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.quality.tremor",
     "description": "",
     "outputs": {
       "ff0t": "Frekvence třesu F0: nejsilnější pomalá modulace kontury F0, FF0T (Hz)",
@@ -447,6 +465,7 @@
       "phonation_f0"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.quality.vocal_arrest",
     "description": "Přerušování hlasu, DVA: součet mezer mezi znělými úseky k době od prvního do posledního hlasu (%)",
     "outputs": {},
     "columns": [
@@ -464,6 +483,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.recording.clipping",
     "description": "",
     "outputs": {
       "fraction": "Podíl vzorků na plném rozsahu (%)",
@@ -485,6 +505,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.recording.duration",
     "description": "",
     "outputs": {
       "total": "Délka nahrávky (s)",
@@ -508,6 +529,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.recording.snr",
     "description": "",
     "outputs": {
       "snr_db": "Odstup řeči nebo hlasu od pozadí (dB)",
@@ -528,6 +550,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.respiration.mpt",
     "description": "",
     "outputs": {
       "mpt": "Maximální doba fonace: délka nejdelšího souvislého znělého úseku (s)",
@@ -555,6 +578,7 @@
       "segments"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.respiration.rate",
     "description": "Dechová frekvence při řeči, RSR: 60 / medián odstupu začátků po sobě jdoucích nádechů (nádechy/min)",
     "outputs": {},
     "columns": [
@@ -571,6 +595,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.spectral.ltas",
     "description": "",
     "outputs": {
       "mean": "Těžiště LTAS, spektrální centroid (Hz)",
@@ -595,6 +620,7 @@
     ],
     "requires": [],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.spectral.mfcc",
     "description": "",
     "outputs": {
       "mean_c1": "Průměr koeficientu c1",
@@ -712,6 +738,7 @@
       "segments"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.acoustic.timing.rhythm",
     "description": "",
     "outputs": {
       "vsdr": "Podíl znělé řeči na celkové řeči, VSDR (-)",
@@ -737,6 +764,7 @@
     "optional_requires": [
       "segments"
     ],
+    "module": "speechscope.features.acoustic.timing.speech_rate",
     "description": "",
     "outputs": {
       "speech_rate": "Slabiky za sekundu od prvního do posledního slova (slab/s)",
@@ -762,6 +790,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.content_density",
     "description": "Hustota obsahu, poměr plnovýznamových slov k gramatickým (-)",
     "outputs": {},
     "columns": [
@@ -779,6 +808,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.content_words",
     "description": "Podíl plnovýznamových slov na všech slovech (-)",
     "outputs": {},
     "columns": [
@@ -796,6 +826,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.function_words",
     "description": "Podíl gramatických slov na všech slovech (-)",
     "outputs": {},
     "columns": [
@@ -813,6 +844,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.mattr",
     "description": "Klouzavý poměr různých slov ke všem slovům, šířka okna nlp.mattr_window (-)",
     "outputs": {},
     "columns": [
@@ -830,6 +862,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.ngrams",
     "description": "Opakování frází: součet četností osmi nejčastějších 2- až 5-gramů na slovo (-)",
     "outputs": {},
     "columns": [
@@ -847,6 +880,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.pmi",
     "description": "Průměrná bodová vzájemná informace (PMI) bigramů v klouzavém okně šířky nlp.mattr_window (bit)",
     "outputs": {},
     "columns": [
@@ -864,6 +898,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.rrtr",
     "description": "Poměr podstatných jmen ke slovesům (-)",
     "outputs": {},
     "columns": [
@@ -881,6 +916,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.lexical.word_entropy",
     "description": "Shannonova entropie rozložení slov (bit)",
     "outputs": {},
     "columns": [
@@ -898,6 +934,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.syntactic.ccsr",
     "description": "Souřadné věty na jednu výpověď (-)",
     "outputs": {},
     "columns": [
@@ -915,6 +952,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.syntactic.csr",
     "description": "Souřadné a podřadné věty dohromady na jednu výpověď (-)",
     "outputs": {},
     "columns": [
@@ -932,6 +970,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.syntactic.mlu",
     "description": "Průměrná délka výpovědi ve slovech (slova/věta)",
     "outputs": {},
     "columns": [
@@ -949,6 +988,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.syntactic.scsr",
     "description": "Podřadné věty na jednu výpověď (-)",
     "outputs": {},
     "columns": [
@@ -966,6 +1006,7 @@
       "nlp"
     ],
     "optional_requires": [],
+    "module": "speechscope.features.linguistic.syntactic.sdl",
     "description": "Průměrná vzdálenost mezi řídícím a závislým slovem (slova)",
     "outputs": {},
     "columns": [

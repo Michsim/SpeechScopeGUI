@@ -1098,6 +1098,54 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   Pythonu (cp311); v souborech zůstávají čitelná jména funkcí, tříd a texty (docstringy, hlášky), ne algoritmus.
   Nezkoušeno: běh v instalaci (samostatný Python z `build.ps1`), zlaté testy, přepis a lingvistika na reálné
   nahrávce, vynechání modulů feature pro Free balík.
+- **Sestavení edic** (20. 12. 2026 večer; knihovna od commitu `5254a2c` má jednu feature na modul
+  `features/<doména>/<skupina>/<jméno>.py`, sdílené věci v `common`, a `list --json` nese pole `module`; fixtury
+  zachycené znovu): `packaging\build.ps1 -Edition free` staví do `dist\free\SpeechScope\` (Team dál `dist\SpeechScope\`,
+  instalátor `SpeechScope-Free-Setup-<verze>.exe` přes `/DSourceDir` a `/DEdition`): z nainstalované knihovny smaže
+  moduly feature mimo edici (`packaging/free_modules.py` nad `list --json` a `free_features`; 18 z 41), přeloží ji
+  Cythonem do `.pyd` a zdrojáky smaže (`packaging/native_build.py`, `-Native` jde zapnout i pro Team; prostředí
+  kompilátoru z `vcvars64.bat` přes `vswhere -all`, protože Build Tools 18 jsou tu vedené jako neúplné; relativní cesty,
+  s absolutními padal linker na LNK1104), zapíše spouštěč `speechscope-lib\speechscope_cli.py` (přeloženou knihovnu
+  `python -m speechscope.cli` nespustí; `library.find_default_command` ho bere, když existuje, starší instalace dál
+  přes `-m`) a ověří, že knihovna nabízí přesně feature edice. `edition.txt` vedle exe určuje edici instalace
+  (`edition.packaged()`); instalace Free je Free vždy, `--edition` ani proměnná ji neodemknou. Instalátor před
+  kopírováním maže `{app}\speechscope-lib\Lib\site-packages\speechscope` a `edition.txt` (Free přes Team by jinak
+  nechala moduly navíc). Ověřeno: sestavení knihovny Free (`-SkipGui -SkipInstaller -SkipSmoke`) doběhlo, 83 `.pyd`,
+  žádný `.py`, 23 feature; přeložená ořezaná knihovna dala u všech čtyř úloh se seznamem Free tabulky shodné se
+  zdrojovou; v sestavené instalaci doběhla fonace (čísla shodná) i čtení (42 ze 47 čísel shodných, zbylých 5 do 0,1 %:
+  jiné prostředí, torch pro CPU a čerstvá segmentace; spontánní řeč s lingvistikou se tam nepouštěla) a nepovolená
+  feature skončila kódem 2. Nezkoušeno: celý instalátor Free (GUI přes PyInstaller + Inno Setup) a jeho běh na čistém stroji.
+  Free GUI stále obsahuje kód rozšířeného režimu (jen vypnutý), z instalace se nevynechává.
+- **GUI nativně a bez falešné knihovny** (20. 12. 2026 v noci; rozhodnuto: překlad GUI ano, vynechávání částí
+  pro Team z balíku ne): `-Native` (u Free vždy) zkopíruje `src\speechscope_app` do `build\native-gui`, přeloží ho
+  Cythonem (`native_build.py <složka> speechscope_app`, 102 modulů, 22 MB) a spec (`SPEECHSCOPE_BUILD_NATIVE`)
+  po analýze zdrojáků vyhodí z `a.pure` bajtkód aplikace a přidá `.pyd` jako binárky; závislosti tak najde
+  PyInstaller ze zdrojáků, v balíku je jen nativní kód. Free (`SPEECHSCOPE_BUILD_EDITION=free`) nebalí
+  `speechscope_app.fake` ani fixtury (katalog všech feature otevřeným textem); `use_fake_library` je v instalaci
+  Free vždy False, `--fake-cli` skončí kódem 2, kouřový test Free jede `--smoke` proti zabalené knihovně.
+  Celá sada testů GUI proti přeloženému balíčku prošla (318; falešná knihovna ponechaná jako zdroják, protože
+  ji testy pouštějí přes `-m`). **Zápisy, které Cython nezvládne, v kódu GUI nepoužívat:** `super()` bez argumentů
+  uvnitř výčtu nebo generátoru (padá za běhu „__class__ cell not found“; psát `dict.items(self)`), `*(… for w in …)`
+  ve funkci, kde je `w` i cílem `:=`, a `for x in (a, b) if c else (a,)` s n-ticemi různé délky (psát seznamy).
+  Verze Pythonu ve venv GUI musí být stejná jako `-PythonVersion` (cp311). Otevřeným textem v instalaci zůstávají
+  `assets` (dimenze, úlohy, prahy kvality, názvy, překlady) a přibalené protokoly.
+- **Nálezy z první zkoušky instalátoru Free** (20. 12. 2026 v noci, vzdálená plocha): 1) nastavení mělo uložený
+  starý příkaz `python -m speechscope.cli` (okno Nastavení ukládalo i výchozí příkaz) a přeložená knihovna končila
+  „No code object available“: `library.with_launcher` uložený příkaz převede na spouštěč, když u toho Pythonu je,
+  a Nastavení výchozí příkaz už neukládá. 2) Lingvistika bez hodnot: instalátor vzal torch 2.16, který nenačte
+  modely Stanzy z balíku v3 („weights_only … not in the zipfile format“); `packaging/overrides.txt` má
+  `torch>=2.2,<2.16` (instalátor z 15. 12. měl 2.15.0, lock knihovny 2.14.0). 3) Okno se samo zvětšovalo a nevešlo
+  se na obrazovku: nejširší stránka určovala minimální šířku okna (1089 bodů, v rozšířeném režimu 1291; Domů 873,
+  Pacienti 872, Dimenze až 1075 + lišta 216). Každá stránka je teď v posuvné ploše (`main_window._page_scroll`,
+  `self.pages.widget(i).widget()` je stránka), okno jde zmenšit a v malém okně se stránka roluje; stránky samy
+  zúžené nejsou. 4) Na vzdálené ploše nešel otevřít pacient (dvojklik ani Enter nic), tady se nepodařilo navodit
+  ani s kopií zdejších dat: neošetřené výjimky se proto zapisují do `errors.log` v datech aplikace
+  (`backend/error_log.py`, `settings.error_log()`, jde do zipu Diagnostiky). Příčina z `errors.log`: v **anglickém**
+  Free slovník měnil „features“ na „measures“ i uvnitř zástupného symbolu (`no value: {features}` → `{measures}`)
+  a `format()` padal na KeyError u každé nahrávky s poznámkou knihovny (Pacienti i Hodnoty); česky se to nestalo,
+  proto to tady nešlo navodit. `i18n._free_words` zástupné symboly vynechává (`_PLACEHOLDER`),
+  `test_free_words_keep_placeholders` to hlídá pro všechny texty. Instalace přes starší verzi maže celé
+  `{app}\speechscope-lib` a `{app}\_internal` (`[InstallDelete]`), ne jen balíček knihovny.
 - Zbývá z kroku 1: hlášky a log knihovny (anglicky), popisy měření na dlaždicích (z knihovny, technické), cesty
   a názvy složek běhů; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
   Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice

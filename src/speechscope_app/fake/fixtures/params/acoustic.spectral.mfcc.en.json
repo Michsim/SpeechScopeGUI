@@ -9,6 +9,7 @@
   ],
   "requires": [],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.spectral.mfcc",
   "vad": {
     "supported": true,
     "required": false,

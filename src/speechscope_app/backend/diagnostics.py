@@ -86,6 +86,7 @@ def build_bundle(
         )
         add_text("doctor.json", json.dumps(report or {}, ensure_ascii=False, indent=2))
         add_file("startup.log", settings.startup_log())
+        add_file("errors.log", settings.error_log())
         protocols_dir = settings.protocols_dir()
         if protocols_dir.is_dir():
             for path in sorted(protocols_dir.glob("*.yaml")):

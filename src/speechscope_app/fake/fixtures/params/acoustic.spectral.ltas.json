@@ -9,6 +9,7 @@
   ],
   "requires": [],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.spectral.ltas",
   "vad": {
     "supported": true,
     "required": false,

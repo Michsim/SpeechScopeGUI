@@ -6,6 +6,15 @@
 #define AppVersion "0.4.0"
 #define AppPublisher "SAMI, FEL ČVUT v Praze"
 #define AppExe "SpeechScope.exe"
+; build.ps1 předává /DSourceDir=<složka aplikace> a u edice Free /DEdition=Free
+#ifndef SourceDir
+  #define SourceDir "..\dist\SpeechScope"
+#endif
+#ifdef Edition
+  #define SetupName AppName + "-" + Edition + "-Setup-" + AppVersion
+#else
+  #define SetupName AppName + "-Setup-" + AppVersion
+#endif
 
 [Setup]
 AppId={{7D3C2B1E-5A44-4F0C-9E7B-3A1F6C2D9B10}
@@ -16,7 +25,7 @@ DefaultDirName={localappdata}\Programs\{#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename={#AppName}-Setup-{#AppVersion}
+OutputBaseFilename={#SetupName}
 SetupIconFile=..\src\speechscope_app\assets\speechscope.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2/max
@@ -34,8 +43,17 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Instalace přes starší verzi: Python knihovny i kód aplikace se smažou celé a nahrají znovu.
+; Jinak zůstávaly soubory, které nová verze nemá (Free přes Team by měla moduly feature navíc,
+; starší torch přes novější by nechal jeho zbytky). Modely ({app}\models) ani data aplikace
+; se nemažou.
+Type: filesandordirs; Name: "{app}\speechscope-lib"
+Type: filesandordirs; Name: "{app}\_internal"
+Type: files; Name: "{app}\edition.txt"
+
 [Files]
-Source: "..\dist\SpeechScope\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

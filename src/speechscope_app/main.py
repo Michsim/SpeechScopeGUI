@@ -21,7 +21,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from . import __version__, i18n
-from .backend import library, startup_log
+from .backend import edition, error_log, library, startup_log
 from .backend.library import CHILD_ENV
 from .backend.settings import APP, ORG, AppSettings
 from .ui import theme
@@ -38,7 +38,10 @@ EXIT_CHILD_GUARD = 2
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "--fake-cli":
-        from .fake.cli import main as fake_main
+        try:
+            from .fake.cli import main as fake_main
+        except ImportError:  # instalace Free falešnou knihovnu neobsahuje
+            return EXIT_CHILD_GUARD
 
         return fake_main(args[1:])
     if os.environ.get(CHILD_ENV):
@@ -50,8 +53,6 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_CHILD_GUARD
 
     if "--edition" in args:  # edice pro tento běh: `--edition free` ukáže podobu Free
-        from .backend import edition
-
         index = args.index("--edition")
         edition.set_edition(args[index + 1].lower() if index + 1 < len(args) else None)
     timer = startup_log.StartupTimer()
@@ -62,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(app_icon())
     settings = AppSettings()
+    error_log.install(
+        settings.error_log(),
+        "app={v} edition={e} exe={x}".format(
+            v=__version__, e=edition.current(), x=int(bool(getattr(sys, "frozen", False)))
+        ),
+    )
     theme.apply(app, theme.FONT_SCALES.get(settings.font_scale, 1.0))
     if "--fake" in args:
         settings.fake_override = True

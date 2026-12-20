@@ -81,7 +81,7 @@ class AppSettings:
             try:
                 value = json.loads(raw)
                 if isinstance(value, list) and value:
-                    return [str(v) for v in value]
+                    return library.with_launcher([str(v) for v in value])
             except json.JSONDecodeError:
                 pass
         return library.find_default_command()
@@ -92,6 +92,10 @@ class AppSettings:
 
     @property
     def use_fake_library(self) -> bool:
+        from . import edition
+
+        if edition.packaged() == edition.FREE:
+            return False  # instalace Free falešnou knihovnu ani její fixtury neobsahuje
         if self.fake_override is not None:
             return self.fake_override
         return self._q.value("library/use_fake", False, type=bool)
@@ -351,6 +355,10 @@ class AppSettings:
     def startup_log(self) -> Path:
         """Časy startu aplikace (`backend/startup_log.py`), jde i do diagnostiky."""
         return app_data_dir() / "startup.log"
+
+    def error_log(self) -> Path:
+        """Neošetřené chyby aplikace (`backend/error_log.py`), jde i do diagnostiky."""
+        return app_data_dir() / "errors.log"
 
     def dimensions_file(self) -> Path:
         """Vlastní dimenze ze stránky Dimenze; bez souboru platí přibalené."""

@@ -10,6 +10,7 @@
   ],
   "requires": [],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.recording.clipping",
   "vad": {
     "supported": false,
     "required": false,

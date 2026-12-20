@@ -1881,3 +1881,86 @@ def test_free_edition_import_strips_parameters(
         assert shown and "Vynecháno" in shown[0]
     finally:
         edition.set_edition(None)
+
+
+def test_packaged_free_edition_cannot_be_unlocked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Instalace Free (edition.txt vedle exe) zůstane Free i s přepínačem a proměnnou;
+    zabalená knihovna se pouští spouštěčem, starší instalace přes `-m`."""
+    import sys
+
+    from speechscope_app.backend import edition, library
+
+    exe = tmp_path / "SpeechScope.exe"
+    exe.write_text("")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(exe))
+    lib = tmp_path / "speechscope-lib"
+    lib.mkdir()
+    (lib / "python.exe").write_text("")
+    assert library.find_default_command() == [str(lib / "python.exe"), "-m", "speechscope.cli"]
+    (lib / library.LAUNCHER).write_text("")
+    assert library.find_default_command() == [
+        str(lib / "python.exe"),
+        str(lib / library.LAUNCHER),
+    ]
+
+    edition.packaged.cache_clear()
+    try:
+        assert edition.packaged() is None and edition.current() == edition.TEAM
+        (tmp_path / edition.MARKER).write_text("free\n", encoding="ascii")
+        edition.packaged.cache_clear()
+        monkeypatch.setenv(edition.ENV, "team")
+        edition.set_edition(edition.TEAM)
+        assert edition.current() == edition.FREE and not edition.allows_advanced()
+    finally:
+        edition.set_edition(None)
+        edition.packaged.cache_clear()
+
+
+def test_saved_module_command_switches_to_launcher(settings: AppSettings, tmp_path: Path) -> None:
+    """Uložený `python -m speechscope.cli` se u instalace se spouštěčem převede na spouštěč."""
+    from speechscope_app.backend import library
+
+    python = tmp_path / "python.exe"
+    python.write_text("")
+    old = [str(python), "-m", "speechscope.cli"]
+    settings.library_command = old
+    assert settings.library_command == old  # starší instalace bez spouštěče beze změny
+    (tmp_path / library.LAUNCHER).write_text("")
+    assert settings.library_command == [str(python), str(tmp_path / library.LAUNCHER)]
+
+
+def test_window_stays_small_and_errors_are_logged(
+    qtbot: QtBot, settings: AppSettings, tmp_path: Path
+) -> None:
+    """Stránky jsou v posuvné ploše, takže okno jde zmenšit pod šířku nejširší stránky
+    a při přepínání neroste; neošetřená výjimka se zapíše do errors.log."""
+    import sys
+
+    from speechscope_app.backend import error_log
+
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    assert window.minimumSizeHint().width() < 700
+    window.resize(860, 560)
+    window.show()
+    for row in range(window.pages.count()):
+        window.nav.setCurrentRow(row)
+        assert window.width() == 860
+    assert window.pages.widget(0).widget() is window.home_page
+
+    old = sys.excepthook
+    seen: list[type] = []
+    sys.excepthook = lambda kind, value, trace: seen.append(kind)
+    try:
+        error_log.install(settings.error_log(), "test")
+        try:
+            raise KeyError("pacient")
+        except KeyError:
+            sys.excepthook(*sys.exc_info())
+    finally:
+        sys.excepthook = old
+    text = settings.error_log().read_text(encoding="utf-8")
+    assert "KeyError: 'pacient'" in text and "test" in text and seen == [KeyError]

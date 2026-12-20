@@ -14,12 +14,14 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QWidget,
 )
@@ -168,6 +170,15 @@ def _has_models(models_dir: Path) -> bool:
     return models_dir.is_dir() and any(models_dir.iterdir())
 
 
+def _page_scroll(page: QWidget) -> QScrollArea:
+    """Stránka v posuvné ploše bez rámečku: v malém okně se roluje, okno neroste."""
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setWidget(page)
+    return area
+
+
 class MainWindow(QMainWindow):
     def __init__(self, settings: AppSettings) -> None:
         super().__init__()
@@ -208,6 +219,9 @@ class MainWindow(QMainWindow):
         )
         # Protokoly, Normy a Prostředí sedí u dolního okraje, nad nimi je mezera.
         self.nav = SidebarNav(self.nav_labels, bottom_from=PAGE_PROTOCOLS)
+        # Každá stránka v posuvné ploše (20. 12. 2026): nejširší stránka jinak určovala
+        # minimální šířku okna (1089 bodů, v rozšířeném režimu 1291) a na menší obrazovce
+        # nebo vzdálené ploše se okno nevešlo a při změně obsahu se samo roztahovalo.
         self.pages = QStackedWidget()
         for page in (
             self.home_page,
@@ -220,7 +234,7 @@ class MainWindow(QMainWindow):
             self.dimensions_page,
             self.env_page,
         ):
-            self.pages.addWidget(page)
+            self.pages.addWidget(_page_scroll(page))
         self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.nav.currentRowChanged.connect(self._page_shown)
 
@@ -717,7 +731,7 @@ class MainWindow(QMainWindow):
         models_dir, work_root = self.settings.models_dir, self.settings.work_root
         # Skryté stránky se naplní až při zobrazení (`_page_shown`), start tak
         # nečeká na vyhodnocení pacientů ani na průchod složkou work.
-        shown = self.pages.currentWidget()
+        shown = self.pages.currentWidget().widget()
         self.results_page.set_work_root(work_root)
         self.assessment_page.set_catalog(self.catalog)
         self.assessment_page.set_work_root(work_root)

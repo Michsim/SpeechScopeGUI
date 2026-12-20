@@ -9,6 +9,7 @@
     "phonation_f0"
   ],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.quality.tremor",
   "vad": {
     "supported": false,
     "required": false,

@@ -72,3 +72,29 @@ def test_protocol_translated_names_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "p.yaml"
     spontaneous.save(path)
     assert "name_en: Spontaneous speech, acoustics" in path.read_text(encoding="utf-8")
+
+
+def test_free_words_keep_placeholders() -> None:
+    """Ve Free se „feature“ mění na „measure“, ale ne uvnitř zástupných symbolů.
+
+    V anglickém Free dřív „without a value: {features}“ dalo „{measures}“ a format()
+    spadl na KeyError: nešel otevřít pacient ani Hodnoty běhu s poznámkou knihovny.
+    """
+    import json
+    import string
+    from pathlib import Path
+
+    from speechscope_app import i18n
+
+    assert i18n._free_words("{n} features in {features}", "en") == "{n} measures in {features}"
+    assert i18n._free_words("feature {feature}", "cs") == "měření {feature}"
+    path = Path(i18n.__file__).parent / "assets" / "i18n" / "en.json"
+    table = json.loads(path.read_text(encoding="utf-8"))
+
+    def fields(text: str) -> set[str]:
+        return {name for _, name, _, _ in string.Formatter().parse(text) if name}
+
+    for source, target in table.items():
+        if isinstance(target, str):
+            assert fields(i18n._free_words(target, "en")) == fields(target), source
+            assert fields(i18n._free_words(source, "cs")) == fields(source), source

@@ -17,13 +17,24 @@ Kroky (kaÅ¾dÃ½ jde pÅ™eskoÄit pÅ™epÃ­naÄem):
 .PARAMETER LibraryRepo
 Cesta k repozitÃ¡Å™i knihovny SpeechScope (vÃ½chozÃ­ ..\SpeechScope\SpeechScope vedle tohoto repa).
 
+.PARAMETER Edition
+team (výchozí) nebo free. Free jde do dist\free\SpeechScope\, v knihovně zůstanou jen
+moduly feature edice Free (packaging\free_modules.py) a aplikace dostane edition.txt.
+
+.PARAMETER Native
+Přeloží knihovnu do nativních modulů (.pyd) a zdrojáky z instalace smaže
+(packaging\native_build.py; potřebuje Visual Studio Build Tools). U Free zapnuto samo.
+
 .EXAMPLE
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Edition free
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -SkipLib -SkipInstaller
 #>
 param(
     [string]$LibraryRepo = "",
     [string]$PythonVersion = "3.11",
+    [ValidateSet("team", "free")][string]$Edition = "team",
+    [switch]$Native,
     [switch]$SkipGui,
     [switch]$SkipLib,
     [switch]$SkipInstaller,
@@ -32,11 +43,30 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
-$Dist = Join-Path $Root "dist\SpeechScope"
+$Free = $Edition -eq "free"
+if ($Free) { $Native = $true }
+$DistRoot = if ($Free) { Join-Path $Root "dist\free" } else { Join-Path $Root "dist" }
+$Dist = Join-Path $DistRoot "SpeechScope"
 $Lib = Join-Path $Dist "speechscope-lib"
 if (-not $LibraryRepo) { $LibraryRepo = Join-Path (Split-Path $Root -Parent) "SpeechScope\SpeechScope" }
 
 function Step($text) { Write-Host "`n=== $text" -ForegroundColor Cyan }
+function Use-Compiler {
+    # Prostředí Visual Studio Build Tools do tohoto procesu (pro packaging\native_build.py).
+    # -all: instalace označená jako neúplná se jinak nehlásí (a setuptools ji nenajde sám)
+    if ($env:DISTUTILS_USE_SDK -eq "1") { return }
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $vswhere)) { throw "Visual Studio Build Tools nejsou nainstalované ($vswhere)" }
+    $vcvars = & $vswhere -all -prerelease -products * -property installationPath |
+        ForEach-Object { Join-Path $_ "VC\Auxiliary\Build\vcvars64.bat" } |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $vcvars) { throw "nenašel jsem vcvars64.bat (Visual Studio Build Tools s C++)" }
+    cmd /c "`"$vcvars`" >nul 2>&1 && set" | ForEach-Object {
+        if ($_ -match "^([^=]+)=(.*)$") { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+    }
+    $env:DISTUTILS_USE_SDK = "1"
+    $env:MSSdk = "1"
+}
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what skonÄilo kÃ³dem $LASTEXITCODE" } }
 
 Push-Location $Root
@@ -47,9 +77,31 @@ try {
         if (Test-Path $Dist) { Remove-Item -Recurse -Force $Dist }
         # --extra dev, jinak `uv sync` z venv odstranÃ­ ruff a pytest
         uv sync --extra dev --group build; Check "uv sync"
+        $env:SPEECHSCOPE_BUILD_EDITION = $Edition
+        $env:SPEECHSCOPE_BUILD_NATIVE = ""
+        if ($Native) {
+            # GUI nativně: kopie zdrojáků se přeloží do .pyd, spec je dá do balíku místo bajtkódu
+            Step "Nativní překlad GUI"
+            $nativeGui = Join-Path $Root "build\native-gui"
+            if (Test-Path $nativeGui) { Remove-Item -Recurse -Force $nativeGui }
+            New-Item -ItemType Directory -Force $nativeGui | Out-Null
+            Copy-Item (Join-Path $Root "src\speechscope_app") $nativeGui -Recurse
+            Get-ChildItem $nativeGui -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+            if ($Free) { Remove-Item -Recurse -Force (Join-Path $nativeGui "speechscope_app\fake") }
+            Use-Compiler
+            $env:PYTHONUTF8 = "1"
+            uv run --no-project --python $PythonVersion --with cython --with setuptools `
+                python "packaging\native_build.py" $nativeGui speechscope_app
+            Check "native_build (GUI)"
+            $env:SPEECHSCOPE_BUILD_NATIVE = $nativeGui
+        }
         uv run --group build pyinstaller "packaging\speechscope-app.spec" --noconfirm `
-            --distpath "dist" --workpath "build\pyinstaller"
+            --distpath $DistRoot --workpath "build\pyinstaller"
         Check "pyinstaller"
+    }
+    # edice instalace: čte ji backend/edition.py (Free nejde odemknout přepínačem)
+    if (Test-Path $Dist) {
+        Set-Content -Path (Join-Path $Dist "edition.txt") -Value $Edition -Encoding ascii
     }
 
     # --- 2. prostÅ™edÃ­ knihovny -----------------------------------------------
@@ -77,6 +129,7 @@ try {
             Select-Object -First 1
         if ($null -eq $pyDir) { throw "ve $pyRoot nenÃ­ sloÅ¾ka s python.exe" }
         if (Test-Path $Lib) { Remove-Item -Recurse -Force $Lib }
+        New-Item -ItemType Directory -Force (Split-Path $Lib -Parent) | Out-Null
         Move-Item $pyDir.FullName $Lib
         $python = Join-Path $Lib "python.exe"
         if (-not (Test-Path $python)) { throw "po pÅ™esunu chybÃ­ $python" }
@@ -96,11 +149,49 @@ try {
         # Předpřeložený Python (1. 11. 2026): bez .pyc si knihovna při prvním spuštění
         # u kliniky překládala tisíce souborů a první kontrola prostředí trvala dlouho.
         # unchecked-hash: .pyc platí bez ohledu na čas souborů po instalaci.
+        $site = Join-Path $Lib "Lib\site-packages"
+        $env:PYTHONUTF8 = "1"
+        if ($Free) {
+            Step "Edice Free: jen povolené feature"
+            $listJson = Join-Path $Root "build\lib-list.json"
+            # přes cmd: PowerShell 5.1 by výstup překódoval a přidal BOM
+            cmd /c "`"$python`" -m speechscope.cli list --json > `"$listJson`""; Check "list --json"
+            $drop = @(uv run python "packaging\free_modules.py" $listJson); Check "free_modules"
+            foreach ($module in $drop) {
+                $file = Join-Path $site (($module -replace "\.", "\") + ".py")
+                if (-not (Test-Path $file)) { throw "modul $module nemá soubor $file" }
+                Remove-Item $file
+            }
+            Write-Host "vynecháno modulů feature: $($drop.Count)"
+        }
+        if ($Native) {
+            Step "Nativní překlad knihovny"
+            Use-Compiler
+            uv run --no-project --python $PythonVersion --with cython --with setuptools `
+                python "packaging\native_build.py" $site
+            Check "native_build"
+            if (Get-ChildItem (Join-Path $site "speechscope") -Recurse -Filter "*.py") {
+                throw "v instalaci zůstaly zdrojáky knihovny"
+            }
+        }
+        # spouštěč: přeloženou knihovnu `python -m speechscope.cli` nespustí
+        Set-Content -Path (Join-Path $Lib "speechscope_cli.py") -Encoding ascii `
+            -Value "from speechscope.cli import run`r`n`r`nrun()"
         & $python -m compileall -q -j 0 --invalidation-mode unchecked-hash (Join-Path $Lib "Lib")
         if ($LASTEXITCODE -ne 0) {
             Write-Warning "compileall: některé soubory balíčků nejdou přeložit (nevadí, přeloží se za běhu)"
         }
-        & $python -m speechscope.cli version; Check "speechscope version"
+        & $python (Join-Path $Lib "speechscope_cli.py") version; Check "speechscope version"
+        if ($Free) {
+            $listJson = Join-Path $Root "build\lib-list.json"
+            $want = @(uv run python "packaging\free_modules.py" --keep $listJson)
+            $after = Join-Path $Root "build\lib-list-free.json"
+            cmd /c "`"$python`" `"$(Join-Path $Lib "speechscope_cli.py")`" list --json > `"$after`""
+            Check "list --json (Free)"
+            $have = @((Get-Content $after -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { $_.name } | Sort-Object)
+            if (Compare-Object $want $have) { throw "knihovna Free nabízí jiné feature, než má: $($have -join ', ')" }
+            Write-Host "knihovna Free nabízí feature: $($have.Count)"
+        }
     }
 
     # --- 3. instalÃ¡tor --------------------------------------------------------
@@ -114,7 +205,9 @@ try {
         if ($null -eq $iscc) {
             Write-Warning "Inno Setup 6 nenÃ­ nainstalovanÃ½ (https://jrsoftware.org/isdl.php), instalÃ¡tor pÅ™eskoÄen. dist\SpeechScope\ jde spustit i bez nÄ›j."
         } else {
-            & $iscc "packaging\speechscope.iss"; Check "ISCC"
+            $defs = @("/DSourceDir=$Dist")
+            if ($Free) { $defs += "/DEdition=Free" }
+            & $iscc @defs "packaging\speechscope.iss"; Check "ISCC"
         }
     }
 
@@ -124,7 +217,9 @@ try {
         # S ÄasovÃ½m limitem: GUI, kterÃ© se neukonÄÃ­ (nebo se mnoÅ¾Ã­), musÃ­
         # test shodit, ne zablokovat. PÅ™eÅ¾ivÅ¡Ã­ procesy se ukonÄÃ­.
         $exe = Join-Path $Dist "SpeechScope.exe"
-        $proc = Start-Process -FilePath $exe -ArgumentList "--fake", "--smoke" -PassThru
+        # Free falešnou knihovnu neobsahuje: okno se otevře proti zabalené knihovně
+        $smokeArgs = if ($Free) { @("--smoke") } else { @("--fake", "--smoke") }
+        $proc = Start-Process -FilePath $exe -ArgumentList $smokeArgs -PassThru
         if (-not $proc.WaitForExit(60000)) {
             Get-Process SpeechScope -ErrorAction SilentlyContinue | Stop-Process -Force
             throw "SpeechScope.exe --fake --smoke se do 60 s neukonÄilo"
@@ -135,11 +230,11 @@ try {
             throw "po kouÅ™ovÃ©m testu zÅ¯stalo $($stray.Count) procesÅ¯ SpeechScope.exe"
         }
         if ($proc.ExitCode -ne 0) { throw "SpeechScope.exe --fake --smoke skonÄilo kÃ³dem $($proc.ExitCode)" }
-        Write-Host "GUI s faleÅ¡nou knihovnou nabÄ›hlo a skonÄilo."
+        if ($Free) { Write-Host "GUI naběhlo proti zabalené knihovně a skončilo." } else { Write-Host "GUI s falešnou knihovnou naběhlo a skončilo." }
         $python = Join-Path $Lib "python.exe"
         if (Test-Path $python) {
             $env:PYTHONUTF8 = "1"
-            & $python -m speechscope.cli doctor --json | Out-Null
+            & $python (Join-Path $Lib "speechscope_cli.py") doctor --json | Out-Null
             if ($LASTEXITCODE -notin 0, 1) { throw "doctor skonÄil kÃ³dem $LASTEXITCODE" }
             Write-Host "ZabalenÃ¡ knihovna odpovÃ­dÃ¡ (doctor kÃ³d $LASTEXITCODE; 1 = chybÃ­ modely, to je v poÅ™Ã¡dku)."
         } else {

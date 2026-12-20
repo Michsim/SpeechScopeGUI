@@ -7,3 +7,8 @@ onnxruntime>=1.18; sys_platform != 'win32'
 # Instalátor bral nejnovější verzi (knihovna má jen stanza>=1.9), lock knihovny má 1.14.0.
 # Zrušit až po přebalení modelů Stanzy pro 1.15 (convert_lemma_dict.py nebo nové stažení).
 stanza>=1.9,<1.15
+# torch 2.16 odmítne načíst modely Stanzy v balíku v3 (starý formát checkpointu:
+# „Cannot use weights_only=True with a checkpoint that is not in the zipfile format“),
+# lingvistické feature pak končí bez hodnoty (20. 12. 2026, instalátor Free). Instalátor
+# z 15. 12. měl 2.15.0 a fungoval, lock knihovny má 2.14.0. Zrušit s přebalenými modely.
+torch>=2.2,<2.16

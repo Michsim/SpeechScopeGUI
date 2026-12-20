@@ -10,6 +10,7 @@
     "segments"
   ],
   "optional_requires": [],
+  "module": "speechscope.features.acoustic.pauses.breath",
   "vad": {
     "supported": false,
     "required": false,

@@ -5,6 +5,7 @@ spuštění klikne na stažení modelů. Nic jiného.
 
 ```
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 -Edition free   # edice Free do dist\free\
 ```
 
 Výsledek je `dist\SpeechScope\` (jde spustit i bez instalace) a
