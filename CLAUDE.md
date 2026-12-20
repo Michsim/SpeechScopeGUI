@@ -357,6 +357,13 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   k patologii (kladné = horší), percentil mezi kontrolami a pásmo
   `ok` < 1 SD < `warn` < 2 SD < `bad`; `log=True` počítá po logaritmu.
   `build_norm` vyrobí normu z tabulek běhů (filtr podle sloupce skupiny).
+  **Norma po osobách** (20. 12. 2026, rozhodnuto): `Selection.values` dává jednu
+  hodnotu na kontrolu (průměr jejích nahrávek úlohy z `subject_means`, logaritmus
+  až z průměru, jako u pacienta ve `visit_values`), takže průměr, SD, percentil
+  i `n` položky jsou z osob, ne z nahrávek; dřív kontrola se třemi nahrávkami
+  vážila třikrát a SD bylo o 3 až 13 % větší. `controls.csv` se nemění, platí hned
+  pro všechny normy bez přepočtu; z-skóre pacientů vyjdou o pár procent dál od nuly.
+  Vyřazená nahrávka (`Norm.active`) do průměru osoby nejde.
 - **Vyhrazené sloupce metadat** (`backend/meta.py`): `subject`, `visit`, `age`,
   `sex`, `group`, s aliasy bez diakritiky (`pacient`, `vek`, `pohlavi`…);
   pohlaví se normalizuje na `f`/`m`, věk na číslo. Manifest převádí názvy

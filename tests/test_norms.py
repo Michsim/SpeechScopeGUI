@@ -134,6 +134,36 @@ def test_score_both_directions(norm: Norm) -> None:
     assert abs(float(plain.mean())) < 1e-9 and float(plain.std(ddof=1)) == pytest.approx(1.0)
 
 
+def test_norma_se_pocita_po_osobach_ne_po_nahravkach() -> None:
+    """Víc nahrávek jedné kontroly = jedna hodnota (průměr), jako u pacienta."""
+    rows = []
+    for i, (a, b) in enumerate([(10.0, 14.0), (20.0, 20.0), (28.0, 32.0), (40.0, 40.0)]):
+        for value in (a, b, b):  # tři nahrávky, dvě stejné
+            rows.append(
+                {"subject": f"HC{i}", "task": "phonation", "age": 60, "sex": "f", HNR: value}
+            )
+    # kontrola s jedinou nahrávkou a jedna bez hodnoty
+    rows.append({"subject": "HC4", "task": "phonation", "age": 60, "sex": "f", HNR: 50.0})
+    rows.append({"subject": "HC5", "task": "phonation", "age": 60, "sex": "f", HNR: float("nan")})
+    sel = Norm(NormInfo(name="Osoby"), pd.DataFrame(rows)).select("phonation", min_controls=1)
+    persons = pd.Series([38 / 3, 20.0, 92 / 3, 40.0, 50.0])
+    stats = sel.stats(HNR)
+    assert stats is not None and stats.n == 5  # osoby s hodnotou, ne 13 nahrávek
+    assert stats.mean == pytest.approx(persons.mean())
+    assert stats.sd == pytest.approx(persons.std(ddof=1))
+    score = sel.score(HNR, 20.0, direction=LOWER)
+    assert score is not None and score.n == 5
+    assert score.signed_z == pytest.approx((20.0 - persons.mean()) / persons.std(ddof=1))
+    assert score.percentile == pytest.approx(80.0)  # čtyři z pěti osob mají HNR ≥ 20
+    # kontroly dostanou z-skóre proti témuž rozdělení: průměr 0, SD 1
+    cz = sel.control_z(HNR, direction=LOWER)
+    assert len(cz) == 5 and abs(float(cz.mean())) < 1e-9
+    assert float(cz.std(ddof=1)) == pytest.approx(1.0)
+    # logaritmus se bere až z průměru osoby
+    logs = sel.values(HNR, log=True)
+    assert float(logs.loc["HC0"]) == pytest.approx(math.log(38 / 3))
+
+
 def test_build_norm_from_run_tables_with_aliases(tmp_path: Path) -> None:
     run = pd.DataFrame(
         {

@@ -264,7 +264,15 @@ class Selection:
         return int((self.frame[meta.SEX] == meta.MALE).sum()) if meta.SEX in self.frame else 0
 
     def values(self, column: str, *, log: bool = False) -> pd.Series:
-        """Platné hodnoty sloupce u vybraných kontrol, případně po logaritmu."""
+        """Hodnoty sloupce u vybraných kontrol po osobách, případně po logaritmu.
+
+        Jedna hodnota na osobu: víc nahrávek téže kontroly se nejdřív zprůměruje
+        (logaritmus až z průměru), stejně jako u pacienta ve `visit_values`.
+        Průměr, SD, percentil i počet normy se tak počítají z osob, ne
+        z nahrávek; kontrola se třemi nahrávkami neváží třikrát a SD není
+        nafouknuté kolísáním mezi nahrávkami jedné osoby (od 20. 12. 2026).
+        Tabulka bez sloupce osoby se bere po řádcích.
+        """
         key = (column, log)
         cached = self._values.get(key)
         if cached is not None:
@@ -272,7 +280,14 @@ class Selection:
         if column not in self.frame:
             vals = pd.Series(dtype=float)
         else:
-            vals = pd.to_numeric(self.frame[column], errors="coerce").dropna()
+            means = self.subject_means()
+            if column in means:
+                vals = means[column].dropna()
+            else:
+                vals = pd.to_numeric(self.frame[column], errors="coerce")
+                if meta.SUBJECT in self.frame:
+                    vals = vals.groupby(self.frame[meta.SUBJECT]).mean()
+                vals = vals.dropna()
             if log:
                 vals = vals[vals > 0]
                 vals = np.log(vals)
@@ -292,7 +307,7 @@ class Selection:
         return self._means
 
     def stats(self, column: str) -> Stats | None:
-        """Průměr a SD v původních jednotkách; None, když chybí data nebo rozptyl."""
+        """Průměr a SD po osobách v původních jednotkách (`n` = osoby); None bez dat."""
         vals = self.values(column)
         if len(vals) < 2:
             return None
@@ -308,16 +323,10 @@ class Selection:
         u pacienta ve `visit_values`), hodnoty otočené k patologii. Prázdná
         řada, když sloupec chybí nebo nemá rozptyl.
         """
-        means = self.subject_means()
-        if column not in means:
-            return pd.Series(dtype=float)
         ref = self.values(column, log=log)
         if len(ref) < 2 or not float(ref.std(ddof=1)) > 0:
             return pd.Series(dtype=float)
-        per = means[column].dropna()
-        if log:
-            per = np.log(per[per > 0])
-        z = (per - float(ref.mean())) / float(ref.std(ddof=1))
+        z = (ref - float(ref.mean())) / float(ref.std(ddof=1))
         z = z.abs() if direction == BOTH else z * direction
         return z.astype(float)
 
