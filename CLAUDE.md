@@ -1084,6 +1084,20 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   ostatní sloupce se neukážou) a `MainWindow._launch` pošle knihovně feature jmenovitě (`proto.select` nad
   povoleným katalogem, bez domény; prázdný výběr = jen kvalita), `protocol.yaml` běhu zůstává původní. Povoluje se
   celá feature se všemi sloupci (F0 má 10 sloupců, v hodnocení je jen SD). Hlídá to zatím jen GUI, ne knihovna.
+- **Import protokolu ve Free** (`ProtocolsPage._strip_for_free`): protokol z plné verze přijde o `config`
+  (parametry) a o feature mimo edici, hláška řekne, co se vynechalo. Skutečný běh ve Free hlídá
+  `test_free_edition_run_sends_only_allowed_features` (knihovna dostane jmenovitý seznam, bez domény).
+- **Zkouška nativního překladu knihovny** (20. 12. 2026, na kopii mimo repo knihovny, nic se v ní neměnilo;
+  skripty `docs/mockups/edice-free/nativni-zkouska/` mimo git): Cython přeložil všech 51 modulů beze změny zdrojáků
+  (`binding=True`, `annotation_typing=False`), 21 s, 51 souborů `.pyd` dohromady 6 MB; přeložená knihovna dala
+  shodný `list --json`, `list --providers --json`, `list --params`, `models list --json`, prošla celou sadu testů
+  knihovny (495 prošlo, 14 přeskočeno, stejně jako zdrojová) a `extract` fonace dal tabulku shodnou na všech 85
+  číslech. Co je třeba vyřešit při zavedení: `python -m speechscope.cli` s přeloženým `cli` nejde („No code object
+  available“), `build.ps1` i příkaz knihovny v GUI potřebují malý spouštěč `.py` nebo `python -c`; setuptools
+  nenajde Build Tools 18 sám (pouštět z `vcvars64.bat` s `DISTUTILS_USE_SDK=1`); `.pyd` jsou vázané na verzi
+  Pythonu (cp311); v souborech zůstávají čitelná jména funkcí, tříd a texty (docstringy, hlášky), ne algoritmus.
+  Nezkoušeno: běh v instalaci (samostatný Python z `build.ps1`), zlaté testy, přepis a lingvistika na reálné
+  nahrávce, vynechání modulů feature pro Free balík.
 - Zbývá z kroku 1: hlášky a log knihovny (anglicky), popisy měření na dlaždicích (z knihovny, technické), cesty
   a názvy složek běhů; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
   Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice

@@ -1806,3 +1806,78 @@ def test_free_edition_limits_features(settings: AppSettings) -> None:
     finally:
         edition.set_edition(None)
     assert {f.name for f in library.features()} == everything
+
+
+def test_free_edition_run_sends_only_allowed_features(
+    qtbot: QtBot, settings: AppSettings, recordings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Skutečný běh ve Free: knihovna dostane feature jmenovitě, jen povolené pro úlohu."""
+    from speechscope_app.backend import edition, free_features
+    from speechscope_app.ui import main_window as mw
+
+    requests = []
+    real = mw.extract_args
+
+    def spy(req, **kwargs):  # noqa: ANN001, ANN003, ANN202
+        requests.append(req)
+        return real(req, **kwargs)
+
+    monkeypatch.setattr(mw, "extract_args", spy)
+    edition.set_edition(edition.FREE)
+    try:
+        window = MainWindow(settings)
+        qtbot.addWidget(window)
+        wait_doctor(qtbot, window)
+        page = window.batch_page
+        page.set_folder(recordings)
+        (row,) = page.task_rows().values()
+        row.task_combo.setCurrentIndex(row.task_combo.findData("phonation"))
+        assert page.select_protocol("Fonace, základní")  # přibalený: celá akustika
+        with qtbot.waitSignal(window.run_page.finished, timeout=15000):
+            page.run_btn.click()
+            run_dir = window._running_dir
+        (req,) = requests
+        allowed = free_features.by_task()["phonation"]
+        assert req.domain is None and req.features
+        assert set(req.features) <= allowed
+        assert "acoustic.quality.perturbation" in req.features
+        assert "acoustic.spectral.mfcc" not in req.features
+        assert "acoustic.recording.snr" in req.features  # kontrola kvality vždy
+        assert read_run(run_dir).status == "ok"
+        assert window.run_page.runner.state.total == 4
+    finally:
+        edition.set_edition(None)
+
+
+def test_free_edition_import_strips_parameters(
+    qtbot: QtBot, settings: AppSettings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Import protokolu z plné verze ve Free: bez parametrů a bez feature mimo edici."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from speechscope_app.backend import edition
+    from speechscope_app.backend.protocol import Protocol
+
+    source = tmp_path / "team.yaml"
+    Protocol(
+        name="Z plné verze",
+        task="phonation",
+        features=["acoustic.quality.cpp", "acoustic.spectral.mfcc"],
+        config={"acoustic.quality.cpp": {"frames": "all"}},
+    ).save(source)
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "information", lambda _p, _t, text, *a, **k: shown.append(text)
+    )
+    edition.set_edition(edition.FREE)
+    try:
+        window = MainWindow(settings)
+        qtbot.addWidget(window)
+        page = window.protocols_page
+        page.import_from(source)
+        proto = page.current()
+        assert proto.name == "Z plné verze" and not proto.config
+        assert proto.features == ["acoustic.quality.cpp"]
+        assert shown and "Vynecháno" in shown[0]
+    finally:
+        edition.set_edition(None)

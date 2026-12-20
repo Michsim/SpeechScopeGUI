@@ -16,6 +16,7 @@ Upravit…, název a popis přes Přejmenovat… (uloží se hned, bez rozpracov
 
 from __future__ import annotations
 
+import fnmatch
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -48,7 +49,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import contract
-from ...backend import clinical, tasks
+from ...backend import clinical, edition, tasks
 from ...backend.library import FeatureInfo, FeatureParams, Library, LibraryError
 from ...backend.norm_build import DEFAULT_PROTOCOLS
 from ...backend.protocol import Protocol, import_protocol, summarize, unique_name
@@ -953,6 +954,7 @@ class ProtocolsPage(QWidget):
                 tr("Soubor není platný protokol: {error}").format(error=exc),
             )
             return
+        dropped = self._strip_for_free(proto) if edition.is_free() else ""
         taken = {p.name for p in self._protocols}
         overwrite = False
         if proto.name in taken:
@@ -974,6 +976,34 @@ class ProtocolsPage(QWidget):
         path = import_protocol(proto, self._folder, self._protocols, overwrite=overwrite)
         self._reload(proto.name)
         self.note.setText(tr("Importováno do {path}").format(path=path))
+        if dropped:
+            QMessageBox.information(self, tr("Import protokolu"), dropped)
+
+    def _strip_for_free(self, proto: Protocol) -> str:
+        """Edice Free: protokol z plné verze přijde o parametry a o feature, které Free
+        nepočítá; vrátí větu, co se vynechalo (prázdná = nic)."""
+        parts: list[str] = []
+        if proto.config:
+            n = sum(len(v) for v in proto.config.values())
+            proto.config = {}
+            parts.append(tr("nastavené parametry ({n})").format(n=n))
+        if proto.features and self._library is not None:
+            try:
+                names = [f.name for f in self._library.features(proto.task)]
+            except LibraryError:
+                names = []
+            kept = [
+                pat for pat in proto.features if any(fnmatch.fnmatchcase(n, pat) for n in names)
+            ]
+            if names and len(kept) < len(proto.features):
+                parts.append(
+                    tr("feature mimo tuto verzi ({n})").format(n=len(proto.features) - len(kept))
+                )
+                # prázdný výběr by znamenal „všechno“: ať je aspoň doména úlohy
+                proto.features = kept or proto.select(names)
+        if not parts:
+            return ""
+        return tr("Protokol je z plné verze. Vynecháno: {what}.").format(what=", ".join(parts))
 
     def open_folder(self) -> None:
         if self._folder is None:
