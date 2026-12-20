@@ -161,7 +161,7 @@ def fit_widget_column(table: QTableWidget, col: int, *, extra: int = 20) -> None
     )
     header = table.horizontalHeader()
     header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
-    header.resizeSection(col, max([head, *(w + extra for w in widths)]))
+    header.resizeSection(col, max([head] + [w + extra for w in widths]))
 
 
 def set_text(

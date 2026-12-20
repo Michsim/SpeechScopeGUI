@@ -442,7 +442,7 @@ class Norm:
         controls = self.active
         rows = controls[controls["task"] == task] if "task" in controls else controls.iloc[0:0]
         want_sex = same_sex and sex in (meta.FEMALE, meta.MALE) and meta.SEX in rows
-        for use_sex in (True, False) if want_sex else (False,):
+        for use_sex in [True, False] if want_sex else [False]:
             pool = rows[rows[meta.SEX] == sex] if use_sex else rows
             windows: tuple[int | None, ...] = (
                 (window, *(w for w in WIDER_WINDOWS if window is None or w > window), None)

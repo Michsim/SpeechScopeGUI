@@ -1214,7 +1214,7 @@ class ComparePage(QWidget):
         ]
         label = table.horizontalHeaderItem(0)
         head = header.fontMetrics().horizontalAdvance(label.text()) + 24 if label else 0
-        content = max([head, *(w + 16 for w in widths)])
+        content = max([head] + [w + 16 for w in widths])
         others = sum(base[1:])
         effect_col = n - 2  # pořadí: feature, skupiny, rozdíl, q
         groups = list(range(1, effect_col))

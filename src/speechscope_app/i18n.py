@@ -214,7 +214,9 @@ class Labels(dict):
         return tr(default) if isinstance(default, str) else default
 
     def values(self):  # noqa: ANN201
-        return [tr(v) for v in super().values()]
+        # dict.values(self), ne super(): v nativním překladu (Cython) super() uvnitř
+        # výčtu padá na „__class__ cell not found“
+        return [tr(v) for v in dict.values(self)]
 
     def items(self):  # noqa: ANN201
-        return [(k, tr(v)) for k, v in super().items()]
+        return [(k, tr(v)) for k, v in dict.items(self)]
