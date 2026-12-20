@@ -129,7 +129,9 @@ class RunMetaDialog(QDialog):
         self.restore_btn.setToolTip(
             tr("Tabulka výsledků, jak ji spočítala knihovna, bez doplněných údajů.")
         )
-        self.restore_btn.setVisible(has_backup(run_dir))
+        # jen schovat: setVisible(True) bez rodiče by widget na okamžik ukázalo jako okno
+        if not (has_backup(run_dir)):
+            self.restore_btn.hide()
         self.restore_btn.clicked.connect(lambda: self.restore())
         foot.addWidget(self.restore_btn)
         foot.addStretch(1)

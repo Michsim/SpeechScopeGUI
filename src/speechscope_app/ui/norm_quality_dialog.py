@@ -95,7 +95,9 @@ class NormQualityDialog(QDialog):
         self.exclude_bad_btn = QPushButton(tr("Vyřadit nepoužitelné"))
         self.exclude_bad_btn.setToolTip(tr("Odškrtne jen červené (nepoužitelné) nahrávky."))
         self.exclude_bad_btn.clicked.connect(lambda: self.exclude_bad())
-        self.exclude_bad_btn.setVisible(self.editable)
+        # jen schovat: setVisible(True) bez rodiče by widget na okamžik ukázalo jako okno
+        if not (self.editable):
+            self.exclude_bad_btn.hide()
         bar.addWidget(self.exclude_bad_btn)
         layout.addLayout(bar)
 

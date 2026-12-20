@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QPointF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QCheckBox,
     QComboBox,
@@ -47,8 +49,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ... import contract
-from ...backend import quality, tasks
+from ... import __version__, contract, i18n
+from ...backend import feature_labels, quality, tasks
+from ...backend import report as report_mod
 from ...backend.assessment_build import AssessmentPlan, pending_plans, plan_from_assessment
 from ...backend.assessments import (
     Assessment,
@@ -64,11 +67,13 @@ from ...backend.dimensions import (
     Dimension,
     DimensionResult,
     Evaluation,
+    Item,
     ItemResult,
     active_dimensions,
-    by_task,
     evaluate,
+    evaluate_tasks,
     load_dimensions,
+    load_task_items,
 )
 from ...backend.history import run_key
 from ...backend.library import FeatureInfo, Library, LibraryError
@@ -99,12 +104,14 @@ from ..assessment_dialog import AssessmentDialog, match_text
 from ..feature_detail import split_unit
 from ..file_actions import file_menu, open_file
 from ..recording_detail import ColumnInfo, RecordingDetailDialog, column_index
+from ..report_dialog import ReportDialog
+from ..report_pdf import write_pdf
 from ..widgets.clean_table import fit_height, fit_widget_column, set_pill, set_text, style_table
+from ..widgets.dimension_tiles import DimensionTiles, ItemRowInfo, ItemRows, TileInfo
 from ..widgets.dimension_tree import (
     BAND_ROLE,
     BAND_STRONG,
     DIMENSION_ROW_BG,
-    PILL_ROLE,
     TASK_PILL_ROLE,
     DeviationAxis,
     DimensionTree,
@@ -113,6 +120,7 @@ from ..widgets.dimension_tree import (
 )
 from ..widgets.elided_label import ElidedLabel
 from ..widgets.inputs import Segmented
+from ..widgets.menu import Menu
 from ..widgets.patient_overview import OverviewRow, PatientOverview
 from ..widgets.spider_chart import (
     BAND_COLORS,
@@ -136,6 +144,8 @@ BAND_LABELS: dict[str, str] = {
     "bad": tr("mimo normu"),
 }
 BAND_ROLES: dict[str, str] = {"ok": "ok", "warn": "warn", "bad": "missing"}
+SIDE_MIN = 1000  # od této šířky obsahu je pavouk vedle stromu (podoba A, 20. 12. 2026)
+SIDE_CHART_HEIGHT = 500
 TREE_AXIS = 6  # logický sloupec osy odchylky ve stromu dimenzí (zobrazený před z)
 PENDING_BAND = "pending"  # štítek karty se teprve spočítá (líně, po zobrazení seznamu)
 BADGE_CHUNK = 4  # kolik karet se vyhodnotí v jednom tiku časovače
@@ -361,6 +371,7 @@ class AssessmentPage(QWidget):
     trend_selection_changed = Signal(str, object)  # ("dims" | "items", seznam klíčů s grafem)
     norm_choice_changed = Signal(str)  # cesta k normě, NO_NORM, nebo "" = první (hlavní okno uloží)
     eval_defaults_changed = Signal(int, bool)  # výchozí okno (0 = bez omezení) a pohlaví
+    report_options_changed = Signal(object)  # volby PDF zprávy (hlavní okno uloží)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -389,9 +400,21 @@ class AssessmentPage(QWidget):
         self._badge_generation = 0  # líné štítky: starší tik po novém seznamu nic nedělá
         self._current: Visit | None = None
         self._evaluation: Evaluation | None = None
+        # osy pavouka podle úloh: vlastní seznam feature úlohy (assets/task_axes.yaml);
+        # vyhodnocení po úlohách se počítá až při přepnutí a drží se k právě ukázanému
+        self._task_items = load_task_items()
+        self._task_evaluation: tuple[Evaluation, Evaluation] | None = None
         self._spider_group = "dimensions"  # pavouk a strom: dimensions | tasks
+        self._trend_task_cache: dict[str, tuple[Evaluation, Evaluation]] = {}
+        self._trend_key = ""  # vybraná dlaždice ve Vývoji v čase
+        self._trend_ctx: tuple | None = None  # (timeline, vyhodnocení podle id, popisky)
+        self._tile_key = ""  # vybraná dlaždice dimenze (podoba D); "" = nejhorší dimenze
+        self._all_items = False  # „všechny položky“: strom všech dimenzí místo jedné
+        self._all_title = ""
+        self._rec_summary = ""  # souhrn do nadpisu sbalených Nahrávek
         self._view = "visit"  # „visit“ = pavouk a strom vybraného vyšetření, „trend“ = vývoj
         self._timeline: Timeline | None = None
+        self._report_options = report_mod.ReportOptions()
         self._scale = "sd"  # měřítko Vývoje: „sd“ proti normě, „values“ jednotky feature
         self._form = "charts"  # podoba Vývoje: „charts“ (přehled + grafy), „spider“ (překryv)
         # které řádky přehledu mají graf; None = výchozí (mimo normu / největší změna)
@@ -419,7 +442,11 @@ class AssessmentPage(QWidget):
             lambda: self.new_assessment()
         )  # ne clicked(checked) do initial
         title_row.addWidget(self.new_btn)
-        layout.addLayout(title_row)
+        title_row.setContentsMargins(0, 0, 0, 0)
+        # v detailu pacienta se nadpis stránky schová: jméno je v hlavičce (20. 12. 2026)
+        self.title_bar = QWidget()
+        self.title_bar.setLayout(title_row)
+        layout.addWidget(self.title_bar)
         # varianta B (31. 10. 2026): přehled tabulkou přes celou šířku, dvojklik = detail
         self.page_stack = QStackedWidget()
         layout.addWidget(self.page_stack, 1)
@@ -431,30 +458,24 @@ class AssessmentPage(QWidget):
         detail_layout = QVBoxLayout(detail)
         detail_layout.setContentsMargins(0, 0, 0, 0)
         detail_layout.setSpacing(8)
-        nav = QHBoxLayout()
-        nav.setSpacing(8)
+        # návrat a listování jsou v hlavičce pacienta, vlastní lišta nad ní zmizela (20. 12. 2026)
         self.back_btn = QPushButton(tr("‹ Pacienti"))
         self.back_btn.setFlat(True)
         self.back_btn.setToolTip(tr("Zpět na přehled pacientů (Esc)"))
         self.back_btn.clicked.connect(lambda: self.show_overview())
-        nav.addWidget(self.back_btn)
-        self.crumb = QLabel("")
+        self.crumb = QLabel("", detail)
         crumb_font = self.crumb.font()
         crumb_font.setBold(True)
         self.crumb.setFont(crumb_font)
-        nav.addWidget(self.crumb, 1)
+        self.crumb.hide()  # jméno je v hlavičce
         self.position = QLabel("")
         self.position.setObjectName("muted")
-        nav.addWidget(self.position)
         self.prev_btn = QPushButton("‹")
         self.prev_btn.setToolTip(tr("Předchozí pacient (Alt+←)"))
         self.prev_btn.clicked.connect(lambda: self.step(-1))
         self.next_btn = QPushButton("›")
         self.next_btn.setToolTip(tr("Další pacient (Alt+→)"))
         self.next_btn.clicked.connect(lambda: self.step(1))
-        nav.addWidget(self.prev_btn)
-        nav.addWidget(self.next_btn)
-        detail_layout.addLayout(nav)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), detail, lambda: self.show_overview())
         QShortcut(QKeySequence("Alt+Left"), detail, lambda: self.step(-1))
         QShortcut(QKeySequence("Alt+Right"), detail, lambda: self.step(1))
@@ -506,7 +527,9 @@ class AssessmentPage(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(12, 0, 0, 0)
         right_layout.setSpacing(8)
-        self.header = StatusHeader(subtitle_below=True)  # podtitul pod tlačítky
+        # podoba A (20. 12. 2026, mockup https://claude.ai/artifact/CTvi3L22uFugaW2xNUvt1Z):
+        # štítek pásma za jménem, vidět jen Zpráva PDF… a Nové vyšetření…, zbytek pod ⋯
+        self.header = StatusHeader(subtitle_below=True, pills_inline=True)
         self.header.title.setText(tr("Pacient"))
         self.header.subtitle.setText(tr("Vyberte pacienta vlevo, nebo založte nové hodnocení."))
         # počítáno jinými protokoly než vybraná norma: přepočet s protokoly normy
@@ -515,24 +538,68 @@ class AssessmentPage(QWidget):
         self.norm_recompute_btn.hide()
         self.norm_recompute_btn.clicked.connect(lambda: self._recompute_by_norm())
         self.header.add_button(self.norm_recompute_btn)
-        self.edit_btn = QPushButton(tr("Upravit…"))
+        # Upravit, Přepočítat, Uložit obrázek a Smazat jsou v nabídce ⋯; tlačítka zůstávají
+        # skrytá jako nositelé stavu (dostupnost, důvod v tooltipu) a nabídka je opisuje
+        self.edit_btn = QPushButton(tr("Upravit…"), right)
         self.edit_btn.setEnabled(False)
         self.edit_btn.clicked.connect(self.edit_current)
-        self.header.add_button(self.edit_btn)
-        self.recompute_btn = QPushButton(tr("Přepočítat…"))
+        self.recompute_btn = QPushButton(tr("Přepočítat…"), right)
         self.recompute_btn.setEnabled(False)
         self.recompute_btn.clicked.connect(lambda: self._recompute_current())
-        self.header.add_button(self.recompute_btn)
-        self.image_btn = QPushButton(tr("Uložit obrázek…"))
+        self.image_btn = QPushButton(tr("Uložit obrázek…"), right)
         self.image_btn.setToolTip(tr("Pavouk jako PNG, třeba do zprávy."))
         self.image_btn.setEnabled(False)
         self.image_btn.clicked.connect(lambda: self.save_image())  # bez `checked` jako cesty
-        self.header.add_button(self.image_btn)
-        self.delete_btn = QPushButton(tr("Smazat…"))
-        theme.set_role(self.delete_btn, "danger")
+        self.report_btn = QPushButton(tr("Zpráva PDF…"))
+        self.report_btn.setToolTip(
+            tr("Zpráva z vyšetření k tisku: pavouk, dimenze, položky, nahrávky a metoda.")
+        )
+        self.report_btn.setEnabled(False)
+        theme.set_role(self.report_btn, "primary")
+        self.report_btn.clicked.connect(lambda: self.report_dialog())
+        self.header.add_button(self.report_btn)
+        self.visit_btn = QPushButton(tr("Nové vyšetření…"))
+        self.visit_btn.setToolTip(tr("Další vyšetření téhož pacienta z hotových běhů"))
+        self.visit_btn.clicked.connect(lambda: self.new_visit())
+        self.header.add_button(self.visit_btn)
+        self.delete_btn = QPushButton(tr("Smazat…"), right)
         self.delete_btn.setEnabled(False)
         self.delete_btn.clicked.connect(self.delete_current)
-        self.header.add_button(self.delete_btn)
+        self.more_btn = QPushButton("⋯")
+        self.more_btn.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0px; }")
+        self.more_btn.setToolTip(tr("Další akce"))
+        self.more_menu = Menu(self.more_btn)
+        self._more_actions = [
+            (self.more_menu.add(tr("Upravit…"), self.edit_btn.click, icon="rename"), self.edit_btn),
+            (
+                self.more_menu.add(tr("Přepočítat…"), self.recompute_btn.click, icon="undo"),
+                self.recompute_btn,
+            ),
+            (
+                self.more_menu.add(tr("Uložit obrázek…"), self.image_btn.click, icon="save"),
+                self.image_btn,
+            ),
+        ]
+        self.more_menu.addSeparator()
+        self._more_actions.append(
+            (
+                self.more_menu.add(
+                    tr("Smazat…"), self.delete_btn.click, icon="delete", danger=True
+                ),
+                self.delete_btn,
+            )
+        )
+        self.more_menu.aboutToShow.connect(self._sync_more_menu)
+        self.more_btn.setMenu(self.more_menu)
+        self.header.add_button(self.more_btn)
+        self.header.top.insertWidget(0, self.back_btn)
+        self.header.buttons.addSpacing(8)
+        for widget in (self.position, self.prev_btn, self.next_btn):
+            self.header.add_button(widget)
+        for hidden in (self.edit_btn, self.recompute_btn, self.image_btn, self.delete_btn):
+            hidden.hide()
+        for button in (self.report_btn, self.visit_btn, self.more_btn):
+            button.setMinimumWidth(button.sizeHint().width())
         right_layout.addWidget(self.header)
         # řada vyšetření pacienta: vybrané je modré, ostatní obyčejná, vpravo Nové vyšetření…
         self.visit_bar = QWidget()
@@ -545,30 +612,41 @@ class AssessmentPage(QWidget):
         self.visit_layout = QHBoxLayout()
         self.visit_layout.setSpacing(6)
         visit_layout.addLayout(self.visit_layout)
-        visit_layout.addStretch(1)
-        self.visit_btn = QPushButton(tr("Nové vyšetření…"))
-        self.visit_btn.setToolTip(tr("Další vyšetření téhož pacienta z hotových běhů"))
-        self.visit_btn.clicked.connect(lambda: self.new_visit())
-        visit_layout.addWidget(self.visit_btn)
-        right_layout.addWidget(self.visit_bar)
         self.visit_bar.hide()
-        # přepínač Vyšetření · Vývoj v čase (vývoj až od dvou vyšetření s datem a s normou)
+        # jeden řádek (20. 12. 2026): data vyšetření, za čarou Vývoj v čase (od dvou vyšetření
+        # s datem), vpravo norma jedním řádkem; data zůstávají i ve Vývoji, klik otevře vyšetření
         self.view_bar = QWidget()
         view_layout = QHBoxLayout(self.view_bar)
         view_layout.setContentsMargins(4, 0, 0, 0)
         view_layout.setSpacing(6)
-        self.view_visit_btn = QPushButton(tr("Vyšetření"))
+        view_layout.addWidget(self.visit_bar)
+        view_line = QFrame()
+        view_line.setFrameShape(QFrame.Shape.VLine)
+        view_line.setStyleSheet(f"color: {theme.BORDER};")
+        view_layout.addWidget(view_line)
+        self.view_visit_btn = QPushButton(tr("Vyšetření"), self.view_bar)
+        self.view_visit_btn.hide()  # stav „vyšetření“ nese vybrané datum
         self.view_trend_btn = QPushButton(tr("Vývoj v čase"))
         self.view_group = QButtonGroup(self)
         for button, view in ((self.view_visit_btn, "visit"), (self.view_trend_btn, "trend")):
             button.setCheckable(True)
             self.view_group.addButton(button)
             button.clicked.connect(lambda _c=False, v=view: self.set_view(v))
-            view_layout.addWidget(button)
+        view_layout.addWidget(self.view_trend_btn)
         self.view_visit_btn.setChecked(True)
         self.view_trend_btn.setEnabled(False)
         self.view_trend_btn.setToolTip(tr("Vývoj je k dispozici od dvou vyšetření s datem."))
         view_layout.addStretch(1)
+        self.norm_btn = QPushButton("")
+        self.norm_btn.setFlat(True)
+        self.norm_btn.setCheckable(True)
+        self.norm_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.norm_btn.setStyleSheet(  # řádek textu, ne tlačítko; zaškrtnutí nesmí zmodrat
+            "QPushButton, QPushButton:checked { border: none; background: transparent;"
+            f" color: {theme.TEXT}; font-weight: normal; padding: 6px 4px; }}"
+        )
+        self.norm_btn.toggled.connect(lambda on: self._toggle_norm(on))
+        view_layout.addWidget(self.norm_btn)
         # druhý řádek jen pro Vývoj: podoba, měřítko, filtr (v jedné řadě se nevešly)
         self.trend_bar = QWidget()
         trend_layout = QHBoxLayout(self.trend_bar)
@@ -622,10 +700,10 @@ class AssessmentPage(QWidget):
         view_layout.addStretch(1)
         # přepínač a řádek Vývoje nad řadou vyšetření: řada se ve Vývoji schovává, a kdyby
         # byla nad přepínačem, přepínač by při každém přepnutí poskočil (31. 10. 2026)
-        anchor = right_layout.indexOf(self.visit_bar)
-        right_layout.insertWidget(anchor, self.view_bar)
+        right_layout.addWidget(self.view_bar)
         self.view_bar.hide()
-        right_layout.insertWidget(anchor + 1, self.trend_bar)
+        outer_layout = right_layout  # ovládání normy se rozbalí pod řádkem, nad rolovanou částí
+        right_layout.addWidget(self.trend_bar)
         self.trend_bar.hide()
         # pod hlavičkou se roluje: pavouk a strom pod sebou se na menší okno nevejdou
         self.scroll = QScrollArea()
@@ -681,9 +759,12 @@ class AssessmentPage(QWidget):
         norm_block.addLayout(norm_row)
         norm_block.addWidget(self.selection_label)  # věta pod ovládáním, ne vedle něj
         norm_block.addWidget(self.prefs_label)
-        self.norm_row = QWidget()
+        self.norm_row = QFrame()
+        self.norm_row.setObjectName("card")
+        norm_block.setContentsMargins(12, 8, 12, 8)
         self.norm_row.setLayout(norm_block)
-        right_layout.addWidget(self.norm_row)
+        outer_layout.insertWidget(outer_layout.indexOf(self.trend_bar), self.norm_row)
+        self.norm_row.hide()  # sbalené do řádku „Norma: … ▾“ (`norm_btn`)
 
         self.no_norm = QLabel(
             tr(
@@ -698,23 +779,26 @@ class AssessmentPage(QWidget):
         self.no_norm.hide()
 
         # pavouk přes celou šířku, vysvětlivky vedle něj, strom pod ním (celá šířka)
-        middle = QVBoxLayout()
+        # v širokém okně vedle sebe, v úzkém pod sebou (`_fit_middle`)
+        middle = QBoxLayout(QBoxLayout.Direction.TopToBottom)
         middle.setContentsMargins(0, 0, 0, 0)
         middle.setSpacing(12)
+        self.middle_layout = middle
         self.chart_card = QFrame()
         self.chart_card.setObjectName("card")
         self.chart_card.setMinimumHeight(420)
         chart_layout = QVBoxLayout(self.chart_card)
         chart_layout.setContentsMargins(12, 10, 12, 10)
         chart_layout.setSpacing(6)
-        # pavouk a strom podle dimenzí řeči, nebo podle úloh (19. 11. 2026): tytéž položky,
-        # jen jinak seskupené (`dimensions.by_task`); štítek pacienta a Vývoj zůstávají po dimenzích
+        # pavouk a strom podle dimenzí řeči, nebo podle úloh (19. 11. 2026); úlohy mají od
+        # 20. 12. 2026 vlastní seznam feature (`dimensions.evaluate_tasks`); štítek pacienta
+        # a Vývoj zůstávají po dimenzích
         chart_head = QHBoxLayout()
         chart_head.setSpacing(10)
-        self.chart_title = QLabel(tr("Odchylka od normy po dimenzích"))
+        self.chart_title = QLabel(tr("Odchylka od normy"))
         self.chart_title.setObjectName("card_title")
         chart_head.addWidget(self.chart_title, 1)
-        group_label = QLabel(tr("Pavouk podle"))
+        group_label = QLabel(tr("podle"))
         group_label.setObjectName("muted")
         chart_head.addWidget(group_label)
         self._group_choices = {tr("dimenzí řeči"): "dimensions", tr("úloh"): "tasks"}
@@ -734,28 +818,32 @@ class AssessmentPage(QWidget):
         self.chart_hint.setObjectName("muted")
         self.chart_hint.setWordWrap(True)
         chart_layout.addWidget(self.chart_hint)
-        chart_row = QHBoxLayout()
-        chart_row.setSpacing(16)
+        self.chart_hint.hide()  # vysvětlení je v tooltipu nadpisu, pod pavoukem jen legenda
         self.chart = SpiderChart()
-        chart_row.addWidget(self.chart, 1)
+        chart_layout.addWidget(self.chart, 1)
         side = QVBoxLayout()
-        side.setSpacing(10)
-        self.scale = ScaleLegend()  # co znamenají kružnice; pavouk má uvnitř jen „norma“
-        side.addWidget(self.scale)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.setSpacing(4)
+        # stupnice kružnic se na stránce neukazuje, jde jen do PNG (`_chart_image`)
+        self.scale = ScaleLegend(self.chart_card)
+        self.scale.hide()
         legend = tr(
             "● do 1 SD v normě · ● 1 až 2 SD hraniční · ● nad 2 SD mimo normu · "
             "○ pod −1 SD lepší než kontroly"
         )
         colors = (theme.OK, theme.WARN, theme.MISSING, theme.NEUTRAL)  # tečky v barvách pásem
         self.legend = QLabel(
-            "<br>".join(
-                part.replace(part[0], f"<span style='color:{color}'>{part[0]}</span>", 1)
+            " &nbsp; ".join(
+                "<span style='white-space:nowrap'>"
+                + part.replace(part[0], f"<span style='color:{color}'>{part[0]}</span>", 1)
+                + "</span>"
                 for part, color in zip(legend.split(" · "), colors, strict=False)
             )
         )
         self.legend.setObjectName("muted")
         self.legend.setTextFormat(Qt.TextFormat.RichText)
         self.legend.setWordWrap(True)
+        self.legend.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         side.addWidget(self.legend)
         # orientace pavouka: rozhodnuto 29. 10. 2026 ven (varianta I), přepínač je skrytý,
         # dovnitř (2b) zůstává v kódu pro případnou diskusi s týmem
@@ -772,14 +860,13 @@ class AssessmentPage(QWidget):
         self.missing_label.setObjectName("muted")
         self.missing_label.setWordWrap(True)
         side.addWidget(self.missing_label)
-        side.addStretch(1)
-        side_box = QWidget()
-        side_box.setLayout(side)
-        side_box.setFixedWidth(280)
-        chart_row.addWidget(side_box)
-        chart_layout.addLayout(chart_row, 1)
-        middle.addWidget(self.chart_card)
+        chart_layout.addLayout(side)
+        middle.addWidget(self.chart_card, 1)
 
+        # podoba D (20. 12. 2026): dlaždice dimenzí, pod nimi položky vybrané dimenze;
+        # „všechny položky“ ukáže dosavadní strom všech dimenzí
+        self.tiles = DimensionTiles()
+        self.tiles.selected.connect(lambda key: self.select_dimension(key))
         tree_card = QFrame()
         tree_card.setObjectName("card")
         tree_layout = QVBoxLayout(tree_card)
@@ -791,6 +878,11 @@ class AssessmentPage(QWidget):
         self.tree_title.setObjectName("card_title")
         tree_top.addWidget(self.tree_title)
         tree_top.addStretch(1)
+        self.all_items_btn = QPushButton(tr("všechny položky"))
+        self.all_items_btn.setCheckable(True)
+        self.all_items_btn.setToolTip(tr("Položky všech dimenzí pod sebou místo jedné vybrané."))
+        self.all_items_btn.toggled.connect(lambda on: self.set_all_items(on))
+        tree_top.addWidget(self.all_items_btn)
         self.expand_all_btn = QPushButton(tr("rozbalit vše"))
         self.expand_all_btn.clicked.connect(lambda: self.tree.expandAll())
         tree_top.addWidget(self.expand_all_btn)
@@ -843,10 +935,25 @@ class AssessmentPage(QWidget):
         self.tree.itemDoubleClicked.connect(self._tree_double_clicked)
         # strom je vysoký podle obsahu (`fit_height`), roluje celá stránka, ne blok
         tree_layout.addWidget(self.tree)
-        middle.addWidget(tree_card)
+        # podoba E1 (20. 12. 2026): položky vybrané dimenze na dva řádky velkým písmem
+        self.item_rows = ItemRows()
+        self.item_rows.activated.connect(lambda key: self._open_task_recording(key))
+        tree_layout.addWidget(self.item_rows)
+        tree_layout.addStretch(1)
+        self.tree_card = tree_card
+        right_col = QVBoxLayout()
+        right_col.setContentsMargins(0, 0, 0, 0)
+        right_col.setSpacing(12)
+        right_col.addWidget(self.tiles)
+        right_col.addStretch(1)
+        self.right_col = QWidget()
+        self.right_col.setLayout(right_col)
+        middle.addWidget(self.right_col, 1)
         self.middle = QWidget()
         self.middle.setLayout(middle)
-        right_layout.addWidget(self.middle, 1)
+        right_layout.addWidget(self.middle)
+        right_layout.addWidget(tree_card)  # položky přes celou šířku pod pavoukem a dlaždicemi
+        self.scroll.viewport().installEventFilter(self)
 
         # vývoj v čase: tři podoby (mockup https://claude.ai/artifact/DgxUjxJmh5SAihwZ4SkQog):
         # překryv v pavouku, mapa dimenze × vyšetření, mřížka malých grafů s tabulkou
@@ -860,7 +967,20 @@ class AssessmentPage(QWidget):
         spider_layout.setSpacing(6)
         spider_title = QLabel(tr("Vyšetření v jednom pavouku"))
         spider_title.setObjectName("card_title")
-        spider_layout.addWidget(spider_title)
+        spider_head = QHBoxLayout()
+        spider_head.setSpacing(8)
+        spider_head.addWidget(spider_title)
+        spider_head.addStretch(1)
+        trend_group_label = QLabel(tr("podle"))
+        trend_group_label.setObjectName("muted")
+        spider_head.addWidget(trend_group_label)
+        # tatáž volba jako u pavouka vyšetření: vývoj po dimenzích řeči, nebo po úlohách
+        self.trend_group_switch = Segmented(list(self._group_choices))
+        self.trend_group_switch.currentChanged.connect(
+            lambda text: self.set_spider_group(self._group_choices.get(text, "dimensions"))
+        )
+        spider_head.addWidget(self.trend_group_switch)
+        spider_layout.addLayout(spider_head)
         spider_hint = QLabel(
             tr(
                 "Poslední vyšetření černě s body barvou pásma, starší modře čárkovaně "
@@ -870,21 +990,38 @@ class AssessmentPage(QWidget):
         spider_hint.setObjectName("muted")
         spider_hint.setWordWrap(True)
         spider_layout.addWidget(spider_hint)
-        spider_row = QHBoxLayout()
-        spider_row.setSpacing(12)
+        spider_hint.hide()  # vysvětlení je v legendě pod pavoukem a v tooltipu nadpisu
+        spider_title.setToolTip(spider_hint.text())
+        spider_row = QVBoxLayout()
+        spider_row.setSpacing(8)
         self.trend_spider = SpiderChart()
-        self.trend_spider.setMinimumHeight(440)
+        self.trend_spider.setMinimumHeight(400)
         spider_row.addWidget(self.trend_spider, 1)
         self.spider_legend = QLabel("")
         self.spider_legend.setObjectName("muted")
         self.spider_legend.setTextFormat(Qt.TextFormat.RichText)
         self.spider_legend.setWordWrap(True)
-        self.spider_legend.setFixedWidth(220)
-        self.spider_legend.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.spider_legend.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         spider_row.addWidget(self.spider_legend)
         spider_layout.addLayout(spider_row)
-        trend.addWidget(self.spider_card)
-        self.spider_card.hide()
+        # podoba D i ve Vývoji (20. 12. 2026): pavouk s překryvem vedle dlaždic dimenzí
+        self.trend_tiles = DimensionTiles()
+        self.trend_tiles.selected.connect(lambda key: self.select_trend_dimension(key))
+        tiles_col = QVBoxLayout()
+        tiles_col.setContentsMargins(0, 0, 0, 0)
+        tiles_col.addWidget(self.trend_tiles)
+        tiles_col.addStretch(1)
+        tiles_box = QWidget()
+        tiles_box.setLayout(tiles_col)
+        self.trend_top_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.trend_top_layout.setContentsMargins(0, 0, 0, 0)
+        self.trend_top_layout.setSpacing(12)
+        self.trend_top_layout.addWidget(self.spider_card, 1)
+        self.trend_top_layout.addWidget(tiles_box, 1)
+        self.trend_top = QWidget()
+        self.trend_top.setLayout(self.trend_top_layout)
+        trend.addWidget(self.trend_top)
+        self.trend_top.hide()
         self.map_card = QFrame()
         self.map_card.setObjectName("card")
         map_layout = QVBoxLayout(self.map_card)
@@ -930,6 +1067,11 @@ class AssessmentPage(QWidget):
         grid_layout.addWidget(self.grid_hint)
         self.trend_grid = TrendGrid()
         grid_layout.addWidget(self.trend_grid)
+        self.trend_items = QTableWidget()  # položky vybrané dimenze po vyšetřeních
+        style_table(self.trend_items, [])
+        self.trend_items.horizontalHeader().setStretchLastSection(False)
+        grid_layout.addWidget(self.trend_items)
+        self.trend_items.hide()
         trend.addWidget(grid_card)
         self.table_card = QFrame()
         table_card = self.table_card
@@ -956,16 +1098,23 @@ class AssessmentPage(QWidget):
         right_layout.addWidget(self.trend_panel, 1)
         self.trend_panel.hide()
 
-        bottom = QHBoxLayout()
+        # sbalené do jednoho řádku se souhrnem, klik rozbalí (20. 12. 2026); oba sbalené
+        # vedle sebe, rozbalený přes celou šířku (`_update_folds`)
+        bottom = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         bottom.setSpacing(12)
+        bottom.setContentsMargins(0, 0, 0, 0)
+        self.bottom_layout = bottom
         rec_card = QFrame()
         rec_card.setObjectName("card")
-        rec_layout = QVBoxLayout(rec_card)
-        rec_layout.setContentsMargins(12, 10, 12, 10)
+        rec_card_layout = QVBoxLayout(rec_card)
+        rec_card_layout.setContentsMargins(12, 6, 12, 6)
+        rec_card_layout.setSpacing(6)
+        self.rec_toggle = self._fold_button()
+        rec_card_layout.addWidget(self.rec_toggle)
+        self.rec_body = QWidget()
+        rec_layout = QVBoxLayout(self.rec_body)
+        rec_layout.setContentsMargins(0, 0, 0, 4)
         rec_layout.setSpacing(6)
-        rec_title = QLabel(tr("Nahrávky hodnocení"))
-        rec_title.setObjectName("card_title")
-        rec_layout.addWidget(rec_title)
         self.recordings = QTableWidget()
         style_table(
             self.recordings,
@@ -983,20 +1132,25 @@ class AssessmentPage(QWidget):
         self.recordings_note.setObjectName("muted")
         self.recordings_note.setWordWrap(True)
         rec_layout.addWidget(self.recordings_note)
+        rec_card_layout.addWidget(self.rec_body)
+        self.rec_body.hide()
+        self.rec_toggle.toggled.connect(lambda on: self._fold(self.rec_body, on))
         bottom.addWidget(rec_card, 1)
         about_card = QFrame()
         about_card.setObjectName("card")
         about_layout = QVBoxLayout(about_card)
-        about_layout.setContentsMargins(12, 10, 12, 10)
+        about_layout.setContentsMargins(12, 6, 12, 6)
         about_layout.setSpacing(6)
-        about_title = QLabel(tr("O normě"))
-        about_title.setObjectName("card_title")
-        about_layout.addWidget(about_title)
+        self.about_toggle = self._fold_button()
+        about_layout.addWidget(self.about_toggle)
+        self.about_card = about_card
         self.about = QLabel("")
         self.about.setObjectName("muted")
         self.about.setWordWrap(True)
         self.about.setAlignment(Qt.AlignmentFlag.AlignTop)
         about_layout.addWidget(self.about, 1)
+        self.about.hide()
+        self.about_toggle.toggled.connect(lambda on: self._fold(self.about, on))
         self.disclaimer = QLabel(
             tr(
                 "Orientační srovnání s normou, ne diagnóza. Odchylky závisí na nahrávacích "
@@ -1005,11 +1159,18 @@ class AssessmentPage(QWidget):
         )
         self.disclaimer.setObjectName("muted")
         self.disclaimer.setWordWrap(True)
-        about_layout.addWidget(self.disclaimer)
         bottom.addWidget(about_card, 1)
+        folds = QWidget()
+        folds.setLayout(bottom)
+        bottom_box = QVBoxLayout()
+        bottom_box.setContentsMargins(0, 0, 0, 0)
+        bottom_box.setSpacing(6)
+        bottom_box.addWidget(folds)
+        bottom_box.addWidget(self.disclaimer)  # upozornění je vidět vždy, i se sbalenou normou
         self.bottom = QWidget()
-        self.bottom.setLayout(bottom)
+        self.bottom.setLayout(bottom_box)
         right_layout.addWidget(self.bottom)
+        right_layout.addStretch(1)
 
         self.right = right
         self.splitter.addWidget(right)
@@ -1020,6 +1181,103 @@ class AssessmentPage(QWidget):
         self.splitter.setStretchFactor(2, 1)
         self.splitter.setSizes([320, 800, 800])
         self._show_empty_state()
+
+    # --- podoba A: nabídka ⋯, norma v řádku, sbalené oddíly, pavouk vedle stromu ---------
+
+    def _sync_more_menu(self) -> None:
+        """Položky ⋯ opíšou dostupnost a důvod ze skrytých tlačítek."""
+        for action, button in self._more_actions:
+            action.setEnabled(button.isEnabled())
+            tip = button.toolTip()
+            if not button.isEnabled() and tip:
+                self.more_menu.set_reason(action, tip)
+            else:
+                action.setToolTip(tip)
+
+    def _fold_button(self) -> QPushButton:
+        button = QPushButton("")
+        button.setFlat(True)
+        button.setCheckable(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setStyleSheet(
+            "QPushButton { text-align: left; border: none; background: transparent;"
+            " padding: 6px 2px; }"
+        )
+        return button
+
+    def _fold(self, body: QWidget, on: bool) -> None:
+        body.setVisible(on)
+        self._update_folds()
+
+    def _update_folds(self) -> None:
+        """Nadpisy sbalených oddílů se souhrnem; oba sbalené vedle sebe, jinak pod sebou."""
+        rec_open, about_open = self.rec_toggle.isChecked(), self.about_toggle.isChecked()
+        rec = tr("Nahrávky vyšetření")
+        if self._rec_summary:
+            rec += " · " + self._rec_summary
+        self.rec_toggle.setText(("▾  " if rec_open else "▸  ") + rec)
+        norm = self.current_norm() if self._current is not None else None
+        about = tr("O normě")
+        if norm is not None:
+            about += " · " + norm.info.display_name
+        self.about_toggle.setText(("▾  " if about_open else "▸  ") + about)
+        self.about_card.setVisible(norm is not None)
+        self.bottom_layout.setDirection(
+            QBoxLayout.Direction.TopToBottom
+            if rec_open or about_open
+            else QBoxLayout.Direction.LeftToRight
+        )
+
+    def _toggle_norm(self, on: bool) -> None:
+        self.norm_row.setVisible(on and self.no_norm.isHidden())
+        self._update_norm_summary()
+
+    def _update_norm_summary(self) -> None:
+        """„Norma: název · ± 5 let · jen muži · 24 kontrol ▾“: ovládání je sbalené pod tím."""
+        norm = self.current_norm() if self._current is not None else None
+        arrow = "▴" if self.norm_btn.isChecked() else "▾"
+        if norm is None:
+            text = tr("Norma: žádná (jen hodnoty)")
+            self.norm_btn.setToolTip("")
+        else:
+            parts = [tr("Norma: {name}").format(name=norm.info.display_name)]
+            parts.append(self.window_combo.currentText().strip())
+            evaluation = self._evaluation
+            selections = list(evaluation.selections.values()) if evaluation is not None else []
+            if selections and all(sel.same_sex for sel in selections):
+                parts.append(tr("jen ženy") if selections[0].n_female else tr("jen muži"))
+            counts = sorted({sel.n for sel in selections})
+            if len(counts) == 1:
+                parts.append(tr("{n} kontrol").format(n=counts[0]))
+            elif counts:
+                parts.append(tr("{lo} až {hi} kontrol").format(lo=counts[0], hi=counts[-1]))
+            if any(sel.widened for sel in selections):
+                parts.append(tr("okno rozšířeno"))
+            if not self.prefs_label.isHidden():
+                parts.append(tr("jen tento pacient"))
+            text = " · ".join(parts)
+            self.norm_btn.setToolTip(self.selection_label.text())
+        self.norm_btn.setText(f"{text}  {arrow}")
+
+    def _fit_middle(self) -> None:
+        """Pavouk vedle stromu od `SIDE_MIN` px šířky, jinak pod sebou jako dřív."""
+        side = self.scroll.viewport().width() >= SIDE_MIN and not self.chart_card.isHidden()
+        direction = QBoxLayout.Direction.LeftToRight if side else QBoxLayout.Direction.TopToBottom
+        if self.middle_layout.direction() != direction:
+            self.middle_layout.setDirection(direction)
+        wide = self.scroll.viewport().width() >= SIDE_MIN
+        trend_direction = (
+            QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom
+        )
+        if self.trend_top_layout.direction() != trend_direction:
+            self.trend_top_layout.setDirection(trend_direction)
+        if side:
+            self.middle_layout.setAlignment(self.chart_card, Qt.AlignmentFlag.AlignTop)
+            self.chart_card.setFixedHeight(SIDE_CHART_HEIGHT)
+        else:
+            self.middle_layout.setAlignment(self.chart_card, Qt.AlignmentFlag(0))
+            self.chart_card.setMinimumHeight(420)
+            self.chart_card.setMaximumHeight(16777215)
 
     def _build_plan_detail(self) -> QWidget:
         """Detail rozpracovaného hodnocení: dávky po úlohách se stavem a akce."""
@@ -1100,6 +1358,14 @@ class AssessmentPage(QWidget):
         a otevřenou stránku překreslí, nic jiného se nepřepočítává."""
         self._dimensions = active_dimensions(dimensions)
         self._eval_cache.clear()
+        self._task_evaluation = None
+        if self._loaded:
+            self.refresh()
+
+    def set_task_items(self, task_items: dict[str, list[Item]]) -> None:
+        """Položky os pavouka podle úloh (úloha knihovny → feature)."""
+        self._task_items = task_items
+        self._task_evaluation = None
         if self._loaded:
             self.refresh()
 
@@ -1170,7 +1436,9 @@ class AssessmentPage(QWidget):
         self.norm_combo.setCurrentIndex(self._norm_index(self._norm_choice))
         self.norm_combo.blockSignals(False)
         has = bool(self._norms)
-        self.norm_row.setVisible(has)
+        # ovládání normy je sbalené pod řádkem „Norma: … ▾“; bez jediné normy není co volit
+        self.norm_btn.setVisible(has)
+        self.norm_row.setVisible(has and self.norm_btn.isChecked())
         self.no_norm.setVisible(not has)
         self._sync_norm_choice()
         self._recompute()
@@ -1357,6 +1625,13 @@ class AssessmentPage(QWidget):
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.visits.viewport() and event.type() == QEvent.Type.Resize:
             self._fit_cards()
+        scroll = getattr(self, "scroll", None)  # filtr běží už během stavby stránky
+        if (
+            isinstance(scroll, QScrollArea)
+            and obj is scroll.viewport()
+            and event.type() == QEvent.Type.Resize
+        ):
+            self._fit_middle()
         return super().eventFilter(obj, event)
 
     def _fit_cards(self) -> None:
@@ -1531,9 +1806,11 @@ class AssessmentPage(QWidget):
     def show_overview(self) -> None:
         self.overview.select(self.visits.currentRow())
         self.page_stack.setCurrentIndex(0)
+        self.title_bar.show()
 
     def show_detail(self) -> None:
         self.page_stack.setCurrentIndex(1)
+        self.title_bar.hide()
         self._update_nav()
 
     def open_overview_row(self, row: int) -> None:
@@ -1886,7 +2163,7 @@ class AssessmentPage(QWidget):
                 text += f" · {assessment.note}"
             btn = QPushButton(text)
             btn.setToolTip(visit_subtitle(_visit))
-            chosen = current is not None and assessment.id == current.id
+            chosen = current is not None and assessment.id == current.id and self._view != "trend"
             theme.set_role(btn, "primary" if chosen else "")
             btn.clicked.connect(lambda _checked=False, i=index: self._select_visit(i))
             self.visit_layout.addWidget(btn)
@@ -1900,6 +2177,8 @@ class AssessmentPage(QWidget):
         self._shown[row] = self._groups[row][index]
         self._current = self._shown[row][1]
         self._missing = self._shown[row][2]
+        if self._view == "trend":  # klik na datum ve Vývoji otevře to vyšetření
+            self.set_view("visit")
         self._fill_visit_bar(row)
         self._recompute()
 
@@ -2048,6 +2327,9 @@ class AssessmentPage(QWidget):
         self._show_prefs(visit)
         self.edit_btn.setEnabled(True)
         self.delete_btn.setEnabled(True)
+        self.report_btn.setEnabled(True)
+        self.visit_btn.setEnabled(True)
+        self.more_btn.setEnabled(True)
         self._update_recompute()
         if norm is None:
             # bez normy: žádný pavouk ani pásma, ale hodnoty položek klinik vidět má
@@ -2055,8 +2337,12 @@ class AssessmentPage(QWidget):
             self.header.set_role("neutral")
             self.header.set_pills([])
             self.middle.setVisible(self._view != "trend")
+            self.tree_card.setVisible(self._view != "trend")
             self.chart_card.hide()
+            self.tree_hint.show()
+            self.tiles.hide()  # bez normy nejsou skóre dimenzí, zůstává strom hodnot
             self._fill_values_tree(visit)
+            self._apply_tiles()
             self.image_btn.setEnabled(False)
             self.about.setText("")
             self.window_combo.setEnabled(False)
@@ -2069,8 +2355,12 @@ class AssessmentPage(QWidget):
                     card.set_current(row == current_row)
             self._schedule_badges()
             self._update_view_bar()
+            self._update_norm_summary()
+            self._update_folds()
+            self._fit_middle()
             return
         self.middle.setVisible(self._view != "trend")
+        self.tree_card.setVisible(self._view != "trend")
         self.chart_card.show()
         self.window_combo.setEnabled(True)
         current = self.current_assessment()
@@ -2085,17 +2375,10 @@ class AssessmentPage(QWidget):
         # zůstává jen varování, že úloha pacienta je spočítaná jiným protokolem než norma
         mismatch = protocol_mismatch(visit, norm)
         pills: list[tuple[str, str, str, None]] = []
+        if band in BAND_LABELS and self._evaluation.shown:  # pásmo za jménem (20. 12. 2026)
+            pills.append((BAND_LABELS[band], BAND_ROLES.get(band, "neutral"), "", None))
         if mismatch:
             pills.append((mismatch[0], "warn", mismatch[1], None))
-        elif norm is not None and norm.info.protocols:
-            tip = tr("Úlohy pacienta se počítaly stejnými protokoly jako kontroly normy.")
-            if current is not None and current.norm and current.norm != norm.info.name:
-                tip += "\n" + tr("Hodnocení se zakládalo podle normy {name}.").format(
-                    name=current.norm
-                )
-            pills.append(
-                (tr("podle normy {name}").format(name=norm.info.display_name), "ok", tip, None)
-            )
         self.header.set_pills(pills)
         self._update_norm_recompute()
         self._fill_grouped()
@@ -2104,6 +2387,9 @@ class AssessmentPage(QWidget):
         self.about.setText(self._about_text(norm))
         self.image_btn.setEnabled(bool(self._evaluation.shown))
         self._update_view_bar()
+        self._update_norm_summary()
+        self._update_folds()
+        self._fit_middle()
         # štítky v seznamu podle téže normy a téhož okna
         current_row = self.visits.currentRow()
         for row, card in enumerate(self._cards):
@@ -2134,8 +2420,10 @@ class AssessmentPage(QWidget):
         self._update_trend_controls()
         self.trend_panel.setVisible(trend)
         self.middle.setVisible(not trend and self._current is not None)
+        self.tree_card.setVisible(not trend and self._current is not None)
         self.bottom.setVisible(not trend)
-        self.visit_bar.setVisible(not trend and len(self.patient_entries()) > 0)
+        # data zůstávají vidět i ve Vývoji, jen žádné není vybrané
+        self._fill_visit_bar(self.visits.currentRow() - len(self._shown_plans))
         self.image_btn.setToolTip(
             tr("Grafy vývoje a tabulka jako PNG, třeba do zprávy.")
             if trend
@@ -2189,10 +2477,10 @@ class AssessmentPage(QWidget):
 
     def can_overlay(self) -> bool:
         """Překryv v pavouku: jen v SD proti normě a do tří vyšetření s datem."""
-        return self.effective_scale() == "sd" and 2 <= len(self._dated_entries()) <= 3
+        return self.effective_scale() == "sd" and len(self._dated_entries()) >= 2
 
     def effective_form(self) -> str:
-        return "charts" if self._form == "spider" and not self.can_overlay() else self._form
+        return "charts"  # podoba D: pavouk i grafy najednou, přepínač podoby zmizel
 
     def set_form(self, form: str, *, emit: bool = True) -> None:
         if form not in ("spider", "charts"):
@@ -2241,7 +2529,7 @@ class AssessmentPage(QWidget):
         scale = self.effective_scale()
         self.trend_bar.setVisible(trend)
         for widget in (self.form_label, self.form_spider_btn, self.form_charts_btn):
-            widget.setVisible(trend)
+            widget.hide()  # podoba D ukazuje pavouk i graf najednou
         overlay = self.can_overlay()
         self.form_spider_btn.setEnabled(overlay)
         self.form_spider_btn.setToolTip(
@@ -2275,13 +2563,17 @@ class AssessmentPage(QWidget):
             self._timeline = None
             self._value_timeline = None
             return
-        form = self.effective_form()
-        # Pavouk: překryv a tabulka změn; Grafy: přehled s výběrem a grafy vybraných řádků
-        self.spider_card.setVisible(form == "spider")
-        self.table_card.setVisible(form == "spider")
-        self.map_card.setVisible(form == "charts")
-        self.grid_card.setVisible(form == "charts")
-        if norm is None or self._scale == "values":
+        # SD proti normě = podoba D: pavouk s překryvem, dlaždice, graf a položky vybrané
+        # dimenze; Hodnoty (i bez normy) = přehled položek s výběrem a jejich grafy
+        values = norm is None or self._scale == "values"
+        self.trend_top.setVisible(not values)
+        self.trend_items.hide()  # položky mají vlastní grafy; tabulka zůstává jen jako data
+        self.table_card.hide()
+        self.map_card.setVisible(values)
+        self.grid_card.show()
+        self.grid_hint.setVisible(values)
+        if values:
+            self._trend_ctx = None
             self._timeline = None
             self._fill_values(entries)
             return
@@ -2303,6 +2595,11 @@ class AssessmentPage(QWidget):
             )
         )
         evaluations = [(a, self._cached_evaluation(a, v, norm)) for a, v, _m in entries]
+        if self._spider_group == "tasks":
+            evaluations = [
+                (a, self._trend_task_evaluation(a, v, norm, ev))
+                for (a, v, _m), (_a, ev) in zip(entries, evaluations, strict=True)
+            ]
         timeline = build_timeline(evaluations)
         mark_protocols(timeline.visits, _visit_protocols(entries))
         self._timeline = timeline
@@ -2336,12 +2633,9 @@ class AssessmentPage(QWidget):
                     BAND_COLORS.get(row.last_band, theme.TEXT),
                 )
             )
-        self.trend_grid.empty.setText(
-            tr("Zaškrtněte v přehledu dimenze, které chcete vidět v grafech.")
-            if rows
-            else tr("Žádná dimenze se nedá spočítat.")
-        )
-        self.trend_grid.set_series(series)
+        self.trend_grid.empty.setText(tr("Žádná dimenze se nedá spočítat."))
+        self._trend_ctx = (timeline, {a.id: ev for a, ev in evaluations}, labels)
+        self._fill_trend_tiles(rows)
         # mapa: řádek dimenze, buňka vyšetření barvou pásma, průběh a změna
         dates = [_point_text(v) + (" ⚠" if v.flagged else "") for v in timeline.visits]
         self.trend_map.set_rows(
@@ -2436,6 +2730,13 @@ class AssessmentPage(QWidget):
     def _fill_spider(self, timeline: Timeline, rows: list) -> None:
         """Překryv: osy = dimenze s hodnotou v posledním vyšetření, starší vyšetření modře."""
         visits = timeline.visits
+        if len(visits) > 3:  # překryv je čitelný do tří: u víc jen první a poslední
+            keep = (0, len(visits) - 1)
+            visits = [visits[i] for i in keep]
+            rows = [
+                replace(r, scores=[r.scores[i] for i in keep], bands=[r.bands[i] for i in keep])
+                for r in rows
+            ]
         axes: list[Axis] = []
         kept = []
         for row in rows:
@@ -2475,6 +2776,183 @@ class AssessmentPage(QWidget):
             )
         self.trend_spider.set_axes(axes, overlays)
         self.spider_legend.setText("<br>".join(legend))
+
+    # --- Vývoj v čase, podoba D: dlaždice a vybraná dimenze -----------------------------
+
+    def _trend_task_evaluation(
+        self, assessment: Assessment, visit: Visit, norm: Norm, base: Evaluation
+    ) -> Evaluation:
+        """Vyhodnocení vyšetření po úlohách pro Vývoj; platí, dokud platí to po dimenzích."""
+        cached = self._trend_task_cache.get(assessment.id)
+        if cached is not None and cached[0] is base:
+            return cached[1]
+        window, same_sex = self._effective(visit.subject)
+        shown = evaluate_tasks(
+            self._task_items,
+            visit.rows_by_task(),
+            norm,
+            dimensions=self._dimensions,
+            age=visit.age,
+            sex=visit.sex,
+            window=window,
+            same_sex=same_sex,
+            versions=visit.versions_by_task(),
+        )
+        self._trend_task_cache[assessment.id] = (base, shown)
+        return shown
+
+    def _fill_trend_tiles(self, rows: list) -> None:
+        infos = []
+        for row in rows:
+            last = row.last
+            infos.append(
+                TileInfo(
+                    row.dimension.key,
+                    row.dimension.display_name,
+                    last,
+                    row.last_band,
+                    BAND_LABELS.get(row.last_band, "") if last is not None else tr("bez dat"),
+                    format_sd(last).removesuffix(" SD") if last is not None else "",
+                    spark=tuple(row.scores),
+                    spark_bands=tuple(row.bands),
+                    change=_change_text(row.change_total),
+                    change_side=_change_side(row.change_total),
+                )
+            )
+        keys = [info.key for info in infos]
+        if self._trend_key not in keys:  # výchozí: největší odchylka naposledy
+            scored = [info for info in infos if info.score is not None]
+            worst = max(scored, key=lambda info: info.score or 0.0, default=None)
+            self._trend_key = worst.key if worst else (keys[0] if keys else "")
+        self.trend_tiles.set_tiles(infos, self._trend_key)
+        self._fill_trend_detail()
+
+    def trend_dimension(self) -> str:
+        return self._trend_key
+
+    def select_trend_dimension(self, key: str) -> None:
+        if key in self.trend_tiles.keys():
+            self._trend_key = key
+            self.trend_tiles.select(key)
+            self._fill_trend_detail()
+
+    def _fill_trend_detail(self) -> None:
+        """Graf vybrané dimenze přes celou šířku a její položky po vyšetřeních."""
+        if self._trend_ctx is None:
+            return
+        timeline, evaluations, labels = self._trend_ctx
+        row = next((r for r in timeline.shown_rows() if r.dimension.key == self._trend_key), None)
+        table = self.trend_items
+        table.clear()
+        if row is None:
+            self.trend_grid.set_series([])
+            table.setRowCount(0)
+            return
+        self.grid_title.setText(
+            tr("{name} · {change} od {date}").format(
+                name=row.dimension.display_name,
+                change=_change_text(row.change_total),
+                date=_point_text(timeline.visits[0]),
+            )
+        )
+        whole = TrendSeries(
+            row.dimension.display_name,
+            labels,
+            list(row.scores),
+            list(row.bands),
+            [v.flagged for v in timeline.visits],
+            "",  # poslední hodnota je u bodu a na dlaždici
+            BAND_COLORS.get(row.last_band, theme.TEXT),
+        )
+        # položky: řádek = (úloha, sloupec), buňka = hodnota a SD v závorce
+        per_visit: list[dict] = []
+        order: dict[tuple[str, str], object] = {}
+        for visit in timeline.visits:
+            evaluation = evaluations.get(visit.assessment_id)
+            result = next(
+                (r for r in evaluation.results if r.dimension.key == self._trend_key), None
+            )
+            found = {}
+            for item in result.items if result is not None else []:
+                found[(item.task, item.item.column)] = item
+                order.setdefault((item.task, item.item.column), item)
+            per_visit.append(found)
+        headers = [tr("položka")] + [_point_text(v) for v in timeline.visits] + [tr("změna")]
+        table.setColumnCount(len(headers))
+        table.setHorizontalHeaderLabels([h.upper() for h in headers])
+        table.setRowCount(len(order))
+        for r, (key, sample) in enumerate(order.items()):
+            label, unit = self._report_label(sample.item.column)
+            name = QTableWidgetItem(
+                f"{label} · {tasks.label(key[0])}" + (f" · {unit}" if unit else "")
+            )
+            font = name.font()
+            font.setBold(True)
+            name.setFont(font)
+            name.setToolTip(self._item_label(sample.item.column)[0])
+            table.setItem(r, 0, name)
+            scores = []
+            for c, found in enumerate(per_visit, start=1):
+                item = found.get(key)
+                if item is None or item.value is None:
+                    cell = QTableWidgetItem("–")
+                else:
+                    text = format_number(item.value)
+                    if item.score is not None:
+                        text += " (" + format_sd(item.score.z).removesuffix(" SD") + ")"
+                        scores.append(item.score.z)
+                    cell = QTableWidgetItem(text)
+                    if item.score is not None:
+                        cell.setForeground(QColor(BAND_STRONG.get(item.band, theme.TEXT)))
+                    if c == len(per_visit):
+                        bold = cell.font()
+                        bold.setBold(True)
+                        cell.setFont(bold)
+                cell.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(r, c, cell)
+            delta = scores[-1] - scores[0] if len(scores) >= 2 else None
+            change = QTableWidgetItem(_change_text(delta))
+            side = _change_side(delta)
+            if side:
+                change.setForeground(QColor(theme.MISSING if side > 0 else theme.OK))
+            table.setItem(r, len(headers) - 1, change)
+        # průběh každé položky zvlášť: SD proti normě, u bodu hodnota v jednotkách
+        by_tasks = self._spider_group == "tasks"
+        flagged = [v.flagged for v in timeline.visits]
+        item_series = []
+        for key, sample in order.items():
+            label, unit = self._report_label(sample.item.column)
+            found_items = [found.get(key) for found in per_visit]
+            scored = [i if i is not None and i.score is not None else None for i in found_items]
+            last_item = next((i for i in reversed(scored) if i is not None), None)
+            if last_item is None:  # položka bez jediné hodnoty graf nemá
+                continue
+            where = sample.group if by_tasks else tasks.label(key[0])
+            item_series.append(
+                TrendSeries(
+                    " · ".join(part for part in (label, unit, where) if part),
+                    labels,
+                    [i.score.z if i is not None else None for i in scored],
+                    [i.band if i is not None else "" for i in scored],
+                    flagged,
+                    "",  # hodnoty jsou u bodů
+                    BAND_COLORS.get(last_item.band, theme.TEXT),
+                    texts=[
+                        f"{format_number(i.value)} ({format_sd(i.score.z).removesuffix(' SD')})"
+                        if i is not None
+                        else ""
+                        for i in scored
+                    ],
+                )
+            )
+        self.trend_grid.set_groups(
+            [("", "", [whole]), (tr("Položky"), tr("SD proti normě, u bodu hodnota"), item_series)]
+            if item_series
+            else [("", "", [whole])]
+        )
+        _fit_name_column(table)
+        height = table.horizontalHeader().height() + 4
+        table.setFixedHeight(max(height + sum(table.rowHeight(i) for i in range(len(order))), 60))
 
     def _fill_values(self, entries: list[Entry]) -> None:
         """Měřítko Hodnoty: položky dimenzí v jednotkách feature, po skupinách dimenzí."""
@@ -2710,14 +3188,21 @@ class AssessmentPage(QWidget):
         self.header.set_role("neutral")
         self.header.set_pills([])
         self.middle.hide()
+        self.tree_card.hide()
         self.recordings.setRowCount(0)
         self.recordings_note.setText("")
+        self._rec_summary = ""
         self.visit_bar.hide()
+        self.visit_btn.setEnabled(False)
+        self.more_btn.setEnabled(False)
+        self._update_norm_summary()
+        self._update_folds()
         self.edit_btn.setEnabled(False)
         self.delete_btn.setEnabled(False)
         self.recompute_btn.setEnabled(False)
         self.recompute_btn.setToolTip("")
         self.image_btn.setEnabled(False)
+        self.report_btn.setEnabled(False)
         self.selection_label.setText("")
         self.about.setText(self._about_text(self.current_norm()) if self.current_norm() else "")
 
@@ -2771,11 +3256,15 @@ class AssessmentPage(QWidget):
             return
         self._spider_group = group
         text = next(t for t, value in self._group_choices.items() if value == group)
-        self.group_switch.blockSignals(True)
-        self.group_switch.set_current(text)
-        self.group_switch.blockSignals(False)
+        for switch in (self.group_switch, self.trend_group_switch):
+            switch.blockSignals(True)
+            switch.set_current(text)
+            switch.blockSignals(False)
         if self._evaluation is not None:
             self._fill_grouped()
+        if self._view == "trend":
+            self._trend_key = ""  # klíče os jsou jiné (dimenze × úlohy)
+            self._fill_trend()
         if emit:
             self.spider_group_changed.emit(group)
 
@@ -2783,19 +3272,35 @@ class AssessmentPage(QWidget):
         """Vyhodnocení tak, jak ho ukazuje pavouk a strom (po dimenzích, nebo po úlohách)."""
         if self._evaluation is None or self._spider_group != "tasks":
             return self._evaluation
-        return by_task(self._evaluation)
+        visit, norm = self._current, self.current_norm()
+        if visit is None or norm is None:
+            return self._evaluation
+        cached = self._task_evaluation
+        if cached is not None and cached[0] is self._evaluation:
+            return cached[1]
+        window, same_sex = self._effective(visit.subject)
+        shown = evaluate_tasks(
+            self._task_items,
+            visit.rows_by_task(),
+            norm,
+            dimensions=self._dimensions,
+            age=visit.age,
+            sex=visit.sex,
+            window=window,
+            same_sex=same_sex,
+            versions=visit.versions_by_task(),
+        )
+        self._task_evaluation = (self._evaluation, shown)
+        return shown
 
     def _fill_grouped(self) -> None:
         shown = self.shown_evaluation()
         if shown is None:
             return
-        self.chart_title.setText(
-            tr("Odchylka od normy po úlohách")
-            if self._spider_group == "tasks"
-            else tr("Odchylka od normy po dimenzích")
-        )
         self._fill_chart(shown)
         self._fill_tree(shown)
+        self.chart_title.setToolTip(self.chart_hint.text())
+        self._fit_middle()
         head = self.tree.headerItem()
         if self._spider_group == "tasks":
             self.tree_title.setText(tr("Úlohy a jejich položky"))
@@ -2805,6 +3310,158 @@ class AssessmentPage(QWidget):
             self.tree_title.setText(tr("Dimenze a jejich položky"))
             head.setText(0, tr("dimenze / položka").upper())
             head.setText(1, tr("úloha").upper())
+        self._all_title = self.tree_title.text()
+        self._fill_tiles(shown)
+
+    # --- dlaždice dimenzí (podoba D) --------------------------------------------------
+
+    def _fill_tiles(self, evaluation: Evaluation) -> None:
+        infos = []
+        for result in evaluation.results:
+            if result.shown and result.score is not None:
+                infos.append(
+                    TileInfo(
+                        result.dimension.key,
+                        result.dimension.display_name,
+                        result.score,
+                        result.band,
+                        BAND_LABELS.get(result.band, ""),
+                        format_sd(result.score).removesuffix(" SD"),
+                        _score_tooltip(result),
+                    )
+                )
+            else:
+                infos.append(
+                    TileInfo(
+                        result.dimension.key,
+                        result.dimension.display_name,
+                        None,
+                        word=tr("bez dat"),
+                        tooltip=result.reason,
+                    )
+                )
+        keys = [info.key for info in infos]
+        if self._tile_key not in keys:  # výchozí: dimenze s největší odchylkou
+            scored = [info for info in infos if info.score is not None]
+            worst = max(scored, key=lambda info: info.score or 0.0, default=None)
+            self._tile_key = worst.key if worst else (keys[0] if keys else "")
+        self.tiles.set_tiles(infos, "" if self._all_items else self._tile_key)
+        self.tiles.show()
+        self._apply_tiles()
+
+    def selected_dimension(self) -> str:
+        return self._tile_key
+
+    def select_dimension(self, key: str) -> None:
+        """Vybere dlaždici a ukáže položky té dimenze (zruší „všechny položky“)."""
+        if key not in self.tiles.keys():
+            return
+        self._tile_key = key
+        if self._all_items:
+            self.all_items_btn.setChecked(False)  # přes `set_all_items`
+        else:
+            self._apply_tiles()
+
+    def all_items(self) -> bool:
+        return self._all_items
+
+    def set_all_items(self, on: bool) -> None:
+        self._all_items = on
+        self.all_items_btn.blockSignals(True)
+        self.all_items_btn.setChecked(on)
+        self.all_items_btn.blockSignals(False)
+        self._apply_tiles()
+
+    def _apply_tiles(self) -> None:
+        """Strom ukáže jen vybranou dimenzi (rozbalenou), nebo všechny."""
+        tiles_on = not self.tiles.isHidden()
+        show_all = self._all_items or not tiles_on
+        title = self._all_title
+        self.right_col.setVisible(tiles_on)
+        self.tree.setVisible(show_all)
+        self.item_rows.setVisible(not show_all)
+        chosen_result = None
+        for index in range(self.tree.topLevelItemCount()):
+            top = self.tree.topLevelItem(index)
+            result = top.data(0, Qt.ItemDataRole.UserRole)
+            key = getattr(getattr(result, "dimension", None), "key", "")
+            chosen = key == self._tile_key
+            top.setHidden(not show_all and not chosen)
+            if tiles_on:
+                top.setExpanded(show_all or chosen)
+            if chosen and not show_all:
+                title = top.text(0)
+                chosen_result = result
+        self.item_rows.set_rows(self._item_row_infos(chosen_result) if chosen_result else [])
+        if tiles_on:
+            self.tree_title.setText(title)
+        self.tiles.select("" if show_all else self._tile_key)
+        self.all_items_btn.setVisible(tiles_on)
+        self.expand_all_btn.setVisible(show_all)
+        self.collapse_all_btn.setVisible(show_all)
+        self.tree.refit()
+
+    def _item_row_infos(self, result: DimensionResult) -> list[ItemRowInfo]:
+        """Řádky položek vybrané dimenze: název a význam, hodnota, norma, osa, SD."""
+        by_tasks = self._spider_group == "tasks"
+        worse = {HIGHER: tr("horší je vyšší"), LOWER: tr("horší je nižší")}
+        infos = []
+        for item in result.items:
+            label, unit = self._report_label(item.item.column)
+            described = self._item_label(item.item.column)[0]
+            known = feature_labels.label_for(item.item.column)
+            meaning = (known.text if known is not None else "") or (
+                described if described != label else ""
+            )
+            direction = worse.get(item.item.direction, tr("horší je obojí"))
+            where = item.group if by_tasks else tasks.label(item.task)
+            text = " · ".join(part for part in (meaning.rstrip("."), direction, where) if part)
+            value = format_number(item.value) + (
+                f" {unit}" if unit and item.value is not None else ""
+            )
+            quality_tip = self._task_quality.get(item.task, "")
+            if item.versions is not None or quality_tip:
+                label += " \u26a0"
+            tooltip = (
+                (f"{described}\n" if described != label else "")
+                + f"{tasks.label(item.task)} · {item.item.column}"
+                + _versions_tooltip(item)
+                + (f"\n{quality_tip}" if quality_tip else "")
+            )
+            if item.score is None:
+                infos.append(
+                    ItemRowInfo(
+                        label, text, value, note=item.reason, tooltip=tooltip, key=item.task
+                    )
+                )
+                continue
+            z_text = format_sd(item.score.z)
+            if item.item.direction == BOTH:
+                z_text += " \u25b2" if item.score.signed_z >= 0 else " \u25bc"
+            infos.append(
+                ItemRowInfo(
+                    label,
+                    text,
+                    value,
+                    tr("norma {mean} ± {sd}").format(
+                        mean=format_number(item.score.mean), sd=format_number(item.score.sd)
+                    ),
+                    item.score.z,
+                    item.band,
+                    z_text,
+                    tooltip=tooltip,
+                    score_tooltip=_item_z_tooltip(item),
+                    key=item.task,
+                )
+            )
+        return infos
+
+    def _open_task_recording(self, task: object) -> None:
+        if self._current is None:
+            return
+        rec = next((r for r in self._current.recordings if r.task == task), None)
+        if rec is not None:
+            self._open_detail(rec)
 
     def _fill_chart(self, evaluation: Evaluation) -> None:
         axes = [Axis(_dimension_label(r), r.score or 0.0, r.band) for r in evaluation.shown]
@@ -2812,9 +3469,12 @@ class AssessmentPage(QWidget):
         missing = [
             f"{r.dimension.display_name}: {r.reason}" for r in evaluation.missing if r.reason
         ]
+        # jen názvy, důvody jsou v tooltipu a u řádků stromu (20. 12. 2026)
+        names = ", ".join(r.dimension.display_name for r in evaluation.missing if r.reason)
         self.missing_label.setText(
-            tr("V grafu není: {items}").format(items="; ".join(missing)) if missing else ""
+            tr("V grafu není: {items}").format(items=names) if missing else ""
         )
+        self.missing_label.setToolTip("\n".join(missing))
         self.missing_label.setVisible(bool(missing))
 
     def _item_label(self, column: str) -> tuple[str, str]:
@@ -2918,6 +3578,8 @@ class AssessmentPage(QWidget):
                 "odchylky u položek, kde vadí obě."
             )
         )
+        self.tree_hint.hide()  # s normou stačí stupnice v záhlaví, vysvětlení je v tooltipu
+        self.tree_title.setToolTip(self.tree_hint.text())
         self._set_norm_columns(True)
         self.tree.clear()
         by_tasks = self._spider_group == "tasks"
@@ -2946,13 +3608,15 @@ class AssessmentPage(QWidget):
             if result.shown:
                 _style_score(top, result.band, large=True)
                 top.setData(0, BAND_ROLE, result.band)
-                top.setData(0, PILL_ROLE, BAND_LABELS.get(result.band, ""))
+                # slovo pásma je na dlaždici; štítek za názvem se v úzkém stromu ořezával
                 self.tree.addTopLevelItem(top)
                 self.tree.setItemWidget(
                     top, TREE_AXIS, DeviationAxis(result.score, result.band, dimension=True)
                 )
                 for item in result.items:
-                    label, unit = self._item_label(item.item.column)
+                    # klinický název (F0 SD, DPI…), popis z knihovny jen v tooltipu
+                    label, unit = self._report_label(item.item.column)
+                    described = self._item_label(item.item.column)[0]
                     value = format_number(item.value) + (
                         f" {unit}" if unit and item.value is not None else ""
                     )
@@ -2984,7 +3648,9 @@ class AssessmentPage(QWidget):
                     child.setData(1, TASK_PILL_ROLE, child.text(1))
                     child.setToolTip(
                         0,
-                        item.item.column
+                        (f"{described}\n" if described != label else "")
+                        + f"{tasks.label(item.task)} · "
+                        + item.item.column
                         + _versions_tooltip(item)
                         + (f"\n{quality_tip}" if quality_tip else ""),
                     )
@@ -3117,6 +3783,13 @@ class AssessmentPage(QWidget):
         for col in (0, 3, 4):
             fit_widget_column(self.recordings, col, extra=16)
         fit_height(self.recordings, max_rows=5)
+        summary = [tr("nahrávek: {n}").format(n=len(recs))]
+        summary.append(
+            tr("⚠ kvalita: {n}").format(n=len(flagged)) if flagged else tr("kvalita v pořádku")
+        )
+        if self._missing:
+            summary.append(tr("⚠ chybí: {n}").format(n=len(self._missing)))
+        self._rec_summary = " · ".join(summary)
         self.recordings_note.setText("\n".join(notes))
         self.recordings_note.setVisible(bool(notes))
 
@@ -3191,6 +3864,218 @@ class AssessmentPage(QWidget):
             return None
         self.notice.emit(tr("Obrázek uložen: {path}").format(path=path))
         return path
+
+    # --- zpráva PDF -------------------------------------------------------------------
+
+    def report_options(self) -> report_mod.ReportOptions:
+        return self._report_options
+
+    def set_report_options(self, options: report_mod.ReportOptions) -> None:
+        self._report_options = options
+
+    def _report_label(self, column: str) -> tuple[str, str]:
+        """Název položky do zprávy: klinická zkratka (F0 SD, DPI), jinak popis z knihovny."""
+        text, unit = self._item_label(column)
+        known = feature_labels.label_for(column)
+        if known is not None:
+            return known.label, known.unit or unit
+        return text, unit
+
+    def _report_task_evaluation(self, visit: Visit, norm: Norm) -> Evaluation:
+        """Vyhodnocení po úlohách pro zprávu, i když stránka právě ukazuje dimenze;
+        sdílí cache s přepínačem pavouka (`shown_evaluation`)."""
+        cached = self._task_evaluation
+        if cached is not None and cached[0] is self._evaluation:
+            return cached[1]
+        window, same_sex = self._effective(visit.subject)
+        shown = evaluate_tasks(
+            self._task_items,
+            visit.rows_by_task(),
+            norm,
+            dimensions=self._dimensions,
+            age=visit.age,
+            sex=visit.sex,
+            window=window,
+            same_sex=same_sex,
+            versions=visit.versions_by_task(),
+        )
+        self._task_evaluation = (self._evaluation, shown)
+        return shown
+
+    def build_report(self, options: report_mod.ReportOptions) -> report_mod.Report | None:
+        """Data zprávy vybraného vyšetření; nic se nepočítá znovu. Volat v jazyce zprávy."""
+        visit, norm = self._current, self.current_norm()
+        if visit is None:
+            return None
+        current = self.current_assessment()
+        evaluation = self._evaluation if norm is not None else None
+        by_tasks = options.group == "tasks" and evaluation is not None
+        if by_tasks:
+            evaluation = self._report_task_evaluation(visit, norm)
+        recs = list(visit.recordings)
+        date = (current.date if current is not None else "") or visit.visit
+        out = report_mod.Report(
+            options,
+            subject=visit.subject,
+            person=report_mod.person_text(visit.sex, visit.age),
+            date=report_mod.format_date(date),
+            note=current.note if current is not None else "",
+            created=report_mod.format_date(dt.date.today().isoformat()),
+            has_norm=evaluation is not None,
+            by_tasks=by_tasks,
+            recordings=report_mod.recording_rows(recs),
+            tasks_text=report_mod.tasks_text(recs),
+        )
+        libraries = sorted({r.run.library_version for r in recs if r.run.library_version})
+        versions = [f"SpeechScope App {__version__}"]
+        if libraries:
+            versions.append(tr("knihovna {version}").format(version=", ".join(libraries)))
+        method = []
+        protocols: dict[str, str] = {}
+        for rec in sorted(recs, key=lambda r: tasks.task_order(r.task)):
+            name = run_protocol_name(rec.run.dir)
+            if name:
+                protocols.setdefault(tasks.label(rec.task), name)
+        if protocols:
+            method.append(
+                tr("Protokoly: {items}.").format(
+                    items="; ".join(f"{task} – {name}" for task, name in protocols.items())
+                )
+            )
+        if evaluation is None or norm is None:
+            out.groups = report_mod.value_groups(
+                self._dimensions, visit.rows_by_task(), visit.versions_by_task(), self._report_label
+            )
+            shown = {g.name for g in out.groups}
+            out.missing = [d.display_name for d in self._dimensions if d.display_name not in shown]
+            method.append(
+                tr("Hodnota položky je průměr nahrávek téže úlohy; srovnání s normou není.")
+            )
+        else:
+            out.dimensions = report_mod.dimension_rows(evaluation)
+            out.missing = report_mod.missing_dimensions(evaluation)
+            out.groups, out.hidden_groups = report_mod.item_groups(
+                evaluation,
+                self._report_label,
+                all_items=options.all_items,
+                flagged_tasks=set(_task_quality(recs)),
+                by_tasks=by_tasks,
+            )
+            name = norm.info.display_name
+            if norm.info.created:
+                name += f" ({report_mod.format_date(norm.info.created)})"
+            about = [
+                line
+                for line in self._about_text(norm).split("\n")
+                if line != norm.info.display_name  # norma bez popisu opakuje název
+            ]
+            out.norm_text = "\n".join([name, *about, self._selection_text(visit, evaluation)])
+            versions.append(tr("norma {name}").format(name=name))
+            mismatch = protocol_mismatch(visit, norm)
+            if norm.info.language:
+                method.append(
+                    tr("Jazyk nahrávek kontrol: {language}.").format(
+                        language=contract.language_label(norm.info.language)
+                    )
+                )
+            method.append(
+                tr(
+                    "Z-skóre položky je odchylka od průměru kontrol v SD, otočená tak, že "
+                    "kladná je horší. Skóre dimenze je průměr z-skóre položek přepočtený "
+                    "na rozdělení téhož průměru u kontrol."
+                )
+            )
+            if mismatch:
+                out.warnings.extend(mismatch[1].split("\n")[:-1])
+                out.warnings.append(
+                    tr(
+                        "Jiný protokol než norma: položky z těchto úloh se počítaly jinak "
+                        "než kontroly, srovnání je jen orientační."
+                    )
+                )
+            elif norm.info.protocols:
+                method.append(tr("Úlohy se počítaly stejnými protokoly jako kontroly normy."))
+            changed = _changed_versions(recs, norm)
+            if changed:
+                out.warnings.append(
+                    tr(
+                        "Jiná verze feature než u kontrol normy: {items}. Srovnání je jen "
+                        "orientační."
+                    ).format(items=", ".join(changed))
+                )
+            if options.trend:
+                entries = self._dated_entries()
+                if len(entries) >= 2:
+                    timeline = build_timeline(
+                        [(a, self._cached_evaluation(a, v, norm)) for a, v, _m in entries]
+                    )
+                    mark_protocols(timeline.visits, _visit_protocols(entries))
+                    out.trend = report_mod.trend_table(timeline)
+        if self._missing:
+            out.warnings.append(
+                tr("V bězích chybí: {files} (běh smazaný nebo přepočítaný).").format(
+                    files=", ".join(r.file for r in self._missing)
+                )
+            )
+        out.method = method
+        out.versions = " · ".join(versions) + "."
+        return out
+
+    def save_report(
+        self, path: Path, options: report_mod.ReportOptions | None = None
+    ) -> Path | None:
+        """Zapíše PDF zprávu vybraného vyšetření v jazyce z voleb; None = nepovedlo se."""
+        options = options or self._report_options
+        with i18n.using(options.language or None):
+            report = self.build_report(options)
+            if report is None:
+                return None
+            try:
+                write_pdf(report, path)
+            except OSError:
+                report = None
+        if report is None:
+            self.notice.emit(
+                tr("Zprávu se nepodařilo uložit (není soubor otevřený v prohlížeči PDF?).")
+            )
+            return None
+        self.notice.emit(tr("Zpráva uložena: {path}").format(path=path))
+        return path
+
+    def report_dialog(self) -> Path | None:
+        """Zpráva PDF…: volby, místo uložení, zápis a otevření hotového souboru."""
+        visit = self._current
+        if visit is None:
+            return None
+        current = self.current_assessment()
+        date = (current.date if current is not None else "") or visit.visit
+        title = " · ".join(x for x in (visit.subject, format_visit_date(date)) if x)
+        # zpráva se předvolí podle toho, co je právě na stránce: dimenze, nebo úlohy
+        initial = replace(self._report_options, group=self._spider_group)
+        dialog = ReportDialog(
+            initial,
+            title=title,
+            has_norm=self.current_norm() is not None,
+            visits=len(self._dated_entries()),
+            parent=self,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        options = dialog.options()
+        self._report_options = options
+        self.report_options_changed.emit(options)
+        stem = "-".join(x for x in (visit.subject if options.show_patient else "", date[:10]) if x)
+        name = tr("zprava") + (f"-{stem}" if stem else "") + ".pdf"
+        folder = self._index.work_root if self._index is not None else Path.home()
+        chosen, _ = QFileDialog.getSaveFileName(
+            self, tr("Uložit zprávu"), str(folder / name), tr("Dokument PDF (*.pdf)")
+        )
+        if not chosen:
+            return None
+        saved = self.save_report(Path(chosen), options)
+        if saved is not None:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(saved)))
+        return saved
 
 
 def _open_folder(folder: Path) -> None:
@@ -3299,6 +4184,17 @@ def _with_unit(text: str, unit: str) -> str:
 def _item_key(row) -> str:  # noqa: ANN001
     """Klíč řádku položky v přehledu Hodnot: úloha a sloupec."""
     return f"{row.task}:{row.item.column}"
+
+
+def _change_text(delta: float | None) -> str:
+    """„▲ horší o 1,3 SD“, „▼ lepší o 0,4 SD“, „beze změny“; bez hodnoty „–“."""
+    if delta is None:
+        return "–"
+    amount = f"{abs(delta):.1f}".replace(".", ",")
+    if amount == "0,0":
+        return tr("beze změny")
+    text = tr("▲ horší o {n} SD") if delta > 0 else tr("▼ lepší o {n} SD")
+    return text.format(n=amount)
 
 
 def _change_side(delta: float | None) -> int:

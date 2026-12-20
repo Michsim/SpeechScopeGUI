@@ -9,6 +9,7 @@ Pacienti (`saved`), nic se nepřepočítává. Bez rozšířeného režimu jen k
 
 from __future__ import annotations
 
+import html
 import math
 from pathlib import Path
 
@@ -41,7 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import contract
-from ...backend import tasks
+from ...backend import feature_labels, tasks
 from ...backend.dimensions import (
     BOTH,
     HIGHER,
@@ -49,12 +50,18 @@ from ...backend.dimensions import (
     Dimension,
     Item,
     copy_dimensions,
+    dimensions_to_task_items,
     dump_dimensions,
     dumps_dimensions,
+    dumps_task_items,
     load_dimensions,
+    load_task_items,
     new_key,
     problems,
     save_dimensions,
+    save_task_items,
+    task_axis_names,
+    task_items_to_dimensions,
 )
 from ...backend.library import FeatureInfo, Library, LibraryError
 from ...backend.norms import Norm
@@ -79,6 +86,7 @@ TASK_STYLE = (
     "QPushButton:disabled { color: #9ca3af; }"
 )
 COL_USE, COL_FEATURE, COL_TASKS, COL_DIRECTION, COL_LOG, COL_NORMS, COL_REMOVE = range(7)
+DIMENSIONS, TASKS = "dimensions", "tasks"  # co stránka právě upravuje
 
 
 def _task_chips() -> dict[str, str]:
@@ -116,7 +124,7 @@ class _DimensionDelegate(QStyledItemDelegate):
             painter.setBrush(QColor(theme.ACCENT_SOFT))
             painter.drawRoundedRect(QRectF(rect), 6, 6)
         x = rect.left() + 8
-        if self.page.editable():
+        if self.page.reorderable():
             painter.setPen(QColor("#9ca3af"))
             painter.drawText(
                 QRect(x, rect.top(), 14, rect.height()), Qt.AlignmentFlag.AlignVCenter, "⋮⋮"
@@ -222,9 +230,16 @@ class FeaturePickerDialog(QDialog):
         coverage,  # noqa: ANN001  (sloupec, úlohy) → (n, m, tooltip)
         dimension_name: str,
         parent: QWidget | None = None,
+        *,
+        task: str | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("Přidat feature do dimenze {name}").format(name=dimension_name))
+        self._fixed_task = task  # osa úlohy: jen feature této úlohy, bez filtru
+        self.setWindowTitle(
+            tr("Přidat feature do úlohy {name}").format(name=dimension_name)
+            if task
+            else tr("Přidat feature do dimenze {name}").format(name=dimension_name)
+        )
         self.resize(640, 560)
         self._catalog = catalog
         self._used = used
@@ -240,6 +255,7 @@ class FeaturePickerDialog(QDialog):
         self.task_filter = Segmented([self.ALL, *[tasks.label(t) for t in contract.TASKS]])
         self.task_filter.currentChanged.connect(lambda _v: self._fill())
         layout.addWidget(self.task_filter)
+        self.task_filter.setVisible(task is None)
         self.tree = QTreeWidget()
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels([tr("feature"), tr("už v dimenzi"), tr("v normách")])
@@ -271,6 +287,8 @@ class FeaturePickerDialog(QDialog):
         self._fill()
 
     def task(self) -> str | None:
+        if self._fixed_task:
+            return self._fixed_task
         current = self.task_filter.current()
         if current == self.ALL:
             return None
@@ -292,6 +310,9 @@ class FeaturePickerDialog(QDialog):
                 short = ci.short if ci else column
                 rest = feature.name.removeprefix(feature.group + ".")
                 label = f"{rest} · {short}" if column != feature.name else rest
+                clinical = feature_labels.label_for(column)
+                if clinical is not None:
+                    label = f"{clinical.label}  ({label})"
                 if needle and needle not in column.lower() and needle not in description.lower():
                     continue
                 group = groups.get(feature.group)
@@ -308,7 +329,7 @@ class FeaturePickerDialog(QDialog):
                     groups[feature.group] = group
                 feature_tasks = tuple(
                     t for t in contract.TASKS if t in feature.tasks and (task is None or t == task)
-                )
+                ) or ((task,) if task else ())
                 n, m, tip = self._coverage(column, feature_tasks)
                 used = ", ".join(self._used.get(column, []))
                 text = label + (f"  {unit}" if unit else "")
@@ -356,6 +377,7 @@ class FeaturePickerDialog(QDialog):
 
 class DimensionsPage(QWidget):
     saved = Signal(list)  # uložené dimenze (i vypnuté) → Pacienti
+    tasks_saved = Signal(dict)  # uložené položky os podle úloh (úloha → položky) → Pacienti
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -369,6 +391,14 @@ class DimensionsPage(QWidget):
         self._advanced = False
         self._current_key = ""
         self._filling = False
+        # dvě sady: dimenze řeči a osy podle úloh (20. 12. 2026); pole výše patří právě
+        # zobrazené, druhá čeká ve `_stores` (uložené, rozpracované, soubor, výběr, chyba)
+        self._mode = DIMENSIONS
+        self._stores: dict[str, tuple[list[Dimension], list[Dimension], Path | None, str, str]] = {
+            DIMENSIONS: ([], [], None, "", ""),
+            TASKS: ([], [], None, "", ""),
+        }
+        self._error = ""
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 24)
@@ -383,6 +413,14 @@ class DimensionsPage(QWidget):
         self.subtitle.setObjectName("page_subtitle")
         titles.addWidget(self.subtitle)
         head.addLayout(titles, 1)
+        self._mode_names = {tr("Dimenze řeči"): DIMENSIONS, tr("Úlohy"): TASKS}
+        self.mode_switch = Segmented(list(self._mode_names))
+        self.mode_switch.setToolTip(
+            tr("Pavouk má dvě podoby: podle dimenzí řeči a podle úloh. Každá má vlastní položky.")
+        )
+        self.mode_switch.currentChanged.connect(lambda v: self.set_mode(self._mode_names[v]))
+        head.addWidget(self.mode_switch, 0, Qt.AlignmentFlag.AlignTop)
+        head.addSpacing(12)
         self.import_btn = QPushButton(tr("Import…"))
         self.import_btn.setToolTip(tr("Načíst dimenze ze souboru YAML (třeba od kolegy)"))
         self.import_btn.clicked.connect(lambda: self.import_file())
@@ -449,9 +487,10 @@ class DimensionsPage(QWidget):
         self.new_btn = QPushButton(tr("+ Nová dimenze"))
         self.new_btn.clicked.connect(lambda: self.new_dimension())
         foot.addWidget(self.new_btn, 0, Qt.AlignmentFlag.AlignLeft)
-        order = QLabel(tr("pořadí = osy pavouka, mění se tažením"))
-        order.setObjectName("muted")
-        foot.addWidget(order)
+        self.order_label = QLabel()
+        self.order_label.setObjectName("muted")
+        self.order_label.setWordWrap(True)
+        foot.addWidget(self.order_label)
         left_layout.addLayout(foot)
         body.addWidget(left)
 
@@ -471,8 +510,13 @@ class DimensionsPage(QWidget):
         self.name_en_edit.textEdited.connect(lambda text: self._name_en_edited(text))
         self.enabled_switch = ToggleSwitch(True)
         self.enabled_switch.toggled.connect(lambda on: self._dimension_enabled(on))
-        names.addWidget(self._field(tr("Název"), self.name_edit), 2)
-        names.addWidget(self._field(tr("Anglicky"), self.name_en_edit), 1)
+        self.name_field = self._field(tr("Název"), self.name_edit)
+        self.name_en_field = self._field(tr("Anglicky"), self.name_en_edit)
+        names.addWidget(self.name_field, 2)
+        names.addWidget(self.name_en_field, 1)
+        self.task_title = QLabel()
+        self.task_title.setStyleSheet("font-size: 15pt; font-weight: 600;")
+        names.addWidget(self.task_title, 0, Qt.AlignmentFlag.AlignBottom)
         names.addWidget(self.enabled_switch, 0, Qt.AlignmentFlag.AlignBottom)
         self.enabled_label = QLabel(tr("v pavouku"))
         self.enabled_label.setObjectName("muted")
@@ -495,7 +539,7 @@ class DimensionsPage(QWidget):
                 tr("v normách"),
                 "",
             ],
-            row_height=46,
+            row_height=56,
         )
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         header = self.table.horizontalHeader()
@@ -505,31 +549,22 @@ class DimensionsPage(QWidget):
         self.add_btn = QPushButton(tr("+ Přidat feature…"))
         self.add_btn.clicked.connect(lambda: self.add_item())
         add_row.addWidget(self.add_btn)
-        hint = QLabel(
-            tr(
-                "Položky dimenze se zprůměrují (z-skóre) a dimenze se "
-                "standardizuje proti kontrolám."
-            )
-        )
-        hint.setObjectName("muted")
-        hint.setWordWrap(True)
-        add_row.addWidget(hint, 1)
+        self.hint = QLabel()
+        self.hint.setObjectName("muted")
+        self.hint.setWordWrap(True)
+        add_row.addWidget(self.hint, 1)
         right_layout.addLayout(add_row)
         preview_row = QHBoxLayout()
         self.preview = AxisPreview()
         preview_row.addWidget(self.preview)
-        preview_text = QLabel(
-            tr(
-                "<b>Osy pavouka</b><br>Zapnuté dimenze v tomto pořadí; vybraná je modře. "
-                "Uložení se projeví u všech pacientů hned, z-skóre se počítá při zobrazení."
-            )
-        )
-        preview_text.setObjectName("muted")
-        preview_text.setWordWrap(True)
-        preview_row.addWidget(preview_text, 1)
+        self.preview_text = QLabel()
+        self.preview_text.setObjectName("muted")
+        self.preview_text.setWordWrap(True)
+        preview_row.addWidget(self.preview_text, 1)
         right_layout.addLayout(preview_row)
         body.addWidget(right, 1)
         layout.addLayout(body, 1)
+        self._apply_mode()
         self._update_bars()
 
     # --- stavba -----------------------------------------------------------------------
@@ -561,16 +596,136 @@ class DimensionsPage(QWidget):
 
     def set_source(self, dimensions: list[Dimension], path: Path | None, error: str = "") -> None:
         """Platné dimenze a soubor, kam se ukládají; `error` = vlastní soubor nešel přečíst."""
-        self._path = path
-        self._saved = copy_dimensions(dimensions)
-        self._work = copy_dimensions(dimensions)
+        self._set_store(DIMENSIONS, dimensions, path, error)
+
+    def set_task_source(
+        self, task_items: dict[str, list[Item]], path: Path | None, error: str = ""
+    ) -> None:
+        """Položky os podle úloh (úloha → feature) a soubor, kam se ukládají."""
+        self._set_store(TASKS, task_items_to_dimensions(task_items), path, error)
+
+    def _set_store(
+        self, mode: str, dimensions: list[Dimension], path: Path | None, error: str
+    ) -> None:
+        key = self._stores[mode][3]
+        self._stores[mode] = (
+            copy_dimensions(dimensions),
+            copy_dimensions(dimensions),
+            path,
+            key,
+            error,
+        )
+        if mode == self._mode:
+            self._load_store()
+
+    def _load_store(self) -> None:
+        self._saved, self._work, self._path, self._current_key, self._error = self._stores[
+            self._mode
+        ]
+        self._show_error()
+        self._fill_list(self._current_key)
+
+    def _keep_store(self) -> None:
+        self._stores[self._mode] = (
+            self._saved,
+            self._work,
+            self._path,
+            self._current_key,
+            self._error,
+        )
+
+    def _show_error(self) -> None:
         self.error_text.setText(
-            tr("Vlastní dimenze nejdou přečíst, platí výchozí: {e}").format(e=error)
-            if error
+            (
+                tr("Vlastní položky úloh nejdou přečíst, platí výchozí: {e}")
+                if self._mode == TASKS
+                else tr("Vlastní dimenze nejdou přečíst, platí výchozí: {e}")
+            ).format(e=self._error)
+            if self._error
             else ""
         )
-        self.error_bar.setVisible(bool(error))
-        self._fill_list(self._current_key)
+        self.error_bar.setVisible(bool(self._error))
+
+    def mode(self) -> str:
+        return self._mode
+
+    def set_mode(self, mode: str) -> None:
+        """Přepne mezi dimenzemi řeči a osami podle úloh; rozpracované úpravy obou zůstávají."""
+        if mode not in self._stores or mode == self._mode:
+            return
+        self._keep_store()
+        self._mode = mode
+        text = next(t for t, value in self._mode_names.items() if value == mode)
+        self.mode_switch.blockSignals(True)
+        self.mode_switch.set_current(text)
+        self.mode_switch.blockSignals(False)
+        self._apply_mode()
+        self._load_store()
+
+    def task_items(self) -> dict[str, list[Item]]:
+        """Rozpracované položky os podle úloh (i když je právě vidět druhá sada)."""
+        work = self._work if self._mode == TASKS else self._stores[TASKS][1]
+        return dimensions_to_task_items(work)
+
+    def _apply_mode(self) -> None:
+        """Co je vidět a upravitelné: osy podle úloh nemají název, pořadí, vypínač ani mazání
+        (osy jsou dané úlohami), sloupec „z úloh“ je zbytečný."""
+        by_tasks = self._mode == TASKS
+        advanced = self._advanced
+        self.list.setDragDropMode(
+            QAbstractItemView.DragDropMode.InternalMove
+            if advanced and not by_tasks
+            else QAbstractItemView.DragDropMode.NoDragDrop
+        )
+        for w in (self.import_btn, self.reset_btn, self.add_btn):
+            w.setVisible(advanced)
+        for w in (self.new_btn, self.delete_btn):
+            w.setVisible(advanced and not by_tasks)
+        for w in (self.name_field, self.name_en_field, self.enabled_switch, self.enabled_label):
+            w.setVisible(not by_tasks)
+        self.task_title.setVisible(by_tasks)
+        for w in (self.name_edit, self.name_en_edit, self.enabled_switch):
+            w.setEnabled(advanced)
+        self.table.setColumnHidden(COL_TASKS, by_tasks)
+        self.order_label.setText(
+            tr("osy pavouka podle úloh; pořadí je dané úlohami")
+            if by_tasks
+            else tr("pořadí = osy pavouka, mění se tažením")
+        )
+        self.hint.setText(
+            tr("Položky úlohy se zprůměrují (z-skóre) a osa se standardizuje proti kontrolám.")
+            if by_tasks
+            else tr(
+                "Položky dimenze se zprůměrují (z-skóre) a dimenze se "
+                "standardizuje proti kontrolám."
+            )
+        )
+        self.preview_text.setText(
+            tr(
+                "<b>Osy pavouka podle úloh</b><br>Osu má úloha, kterou vyšetření obsahuje; "
+                "spontánní řeč má dvě, akustiku a jazyk. Uložení se projeví u všech pacientů hned."
+            )
+            if by_tasks
+            else tr(
+                "<b>Osy pavouka</b><br>Zapnuté dimenze v tomto pořadí; vybraná je modře. "
+                "Uložení se projeví u všech pacientů hned, z-skóre se počítá při zobrazení."
+            )
+        )
+        self.import_btn.setToolTip(
+            tr("Načíst položky úloh ze souboru YAML (třeba od kolegy)")
+            if by_tasks
+            else tr("Načíst dimenze ze souboru YAML (třeba od kolegy)")
+        )
+        self.export_btn.setToolTip(
+            tr("Uložit položky úloh do souboru YAML")
+            if by_tasks
+            else tr("Uložit dimenze do souboru YAML")
+        )
+        self.reset_btn.setToolTip(
+            tr("Zahodit vlastní úpravy a vrátit položky úloh aplikace")
+            if by_tasks
+            else tr("Zahodit vlastní úpravy a vrátit dimenze aplikace")
+        )
 
     def set_library(self, library: Library | None) -> None:
         self._library = library
@@ -582,19 +737,15 @@ class DimensionsPage(QWidget):
 
     def set_advanced(self, advanced: bool) -> None:
         self._advanced = advanced
-        self.list.setDragDropMode(
-            QAbstractItemView.DragDropMode.InternalMove
-            if advanced
-            else QAbstractItemView.DragDropMode.NoDragDrop
-        )
-        for w in (self.import_btn, self.reset_btn, self.new_btn, self.delete_btn, self.add_btn):
-            w.setVisible(advanced)
-        for w in (self.name_edit, self.name_en_edit, self.enabled_switch):
-            w.setEnabled(advanced)
+        self._apply_mode()
         self._fill_list(self._current_key)
 
     def editable(self) -> bool:
         return self._advanced
+
+    def reorderable(self) -> bool:
+        """Pořadí jde měnit tažením: jen dimenze řeči, osy úloh mají pořadí dané."""
+        return self._advanced and self._mode != TASKS
 
     # --- dotazy (delegát, testy) --------------------------------------------------------
 
@@ -625,7 +776,7 @@ class DimensionsPage(QWidget):
             else (tr("{n} položky").format(n=n) if 1 < n < 5 else tr("{n} položek").format(n=n))
         )
         used = sorted({t for i in items for t in i.tasks}, key=tasks.task_order)
-        if used:
+        if used and self._mode != TASKS:
             text += " · " + ", ".join(tasks.label(t) for t in used)
         return text
 
@@ -741,6 +892,7 @@ class DimensionsPage(QWidget):
         for w in (self.name_edit, self.name_en_edit):
             w.blockSignals(False)
         self.enabled_switch.blockSignals(False)
+        self.task_title.setText(dim.name if dim else "")
         self.delete_btn.setEnabled(dim is not None)
         self.add_btn.setEnabled(dim is not None)
         self._fill_table()
@@ -800,7 +952,9 @@ class DimensionsPage(QWidget):
             remove.setAutoRaise(True)
             remove.setToolTip(tr("Odebrat položku"))
             remove.clicked.connect(lambda _=False, i=item: self.remove_item(i))
-            remove.setVisible(editable)
+            # jen schovat: setVisible(True) u widgetu bez rodiče ho na okamžik ukáže jako okno
+            if not editable:
+                remove.hide()
             table.setCellWidget(row, COL_REMOVE, cell(remove, transparent=False))
             if not item.enabled:
                 for c in (COL_FEATURE, COL_TASKS):
@@ -815,34 +969,49 @@ class DimensionsPage(QWidget):
         header.setSectionResizeMode(COL_NORMS, QHeaderView.ResizeMode.Stretch)
         table.setColumnHidden(COL_USE, not editable)
         table.setColumnHidden(COL_REMOVE, not editable)
+        table.setColumnHidden(COL_TASKS, self._mode == TASKS)
 
     def _feature_cell(self, item: Item) -> QWidget:
+        """Dva řádky vždy stejné podoby (20. 12. 2026): klinický název s jednotkou, pod ním
+        šedě krátký popis a technické jméno sloupce; celý popis z knihovny v tooltipu."""
         info = self._index.get(item.column)
-        if info is None:
-            label = QLabel(f"<b>{item.column}</b>")
-            missing = QLabel(tr("není v katalogu knihovny"))
-            missing.setStyleSheet(f"color: {theme.WARN};")
-            holder = cell(label, missing)
-            holder.setToolTip(item.column)
-            return holder
-        feature = info.feature
-        rest = feature.name.removeprefix(feature.group + ".")
-        text, unit = split_unit(info.description)
-        if unit in ("-", "–"):
-            unit = ""  # bezrozměrné
-        widgets: list[QWidget] = []
-        if item.column != feature.name:
-            chip = QLabel(rest)
-            chip.setStyleSheet(CHIP_STYLE)
-            widgets.append(chip)
-        short = info.short if item.column != feature.name else rest
-        name = QLabel(
-            f"<b>{short}</b>"
-            + (f" <span style='color:{theme.MUTED}'>{unit}</span>" if unit else "")
+        technical = item.column.split(".", 1)[-1]  # bez domény (acoustic., linguistic.)
+        text = unit = ""
+        if info is not None:
+            text, unit = split_unit(info.description)
+            if unit in ("-", "–"):
+                unit = ""  # bezrozměrné
+        found = feature_labels.label_for(item.column)
+        if found is None and info is not None:
+            found = feature_labels.fallback(text, info.short)
+        title = found.label if found else technical
+        note = found.text if found else ""
+        unit = (found.unit if found else "") or unit
+        # nahoře název, jednotka a drobně technické jméno; dole jedna věta, co to měří
+        top = QLabel(
+            f"<b>{html.escape(title)}</b>"
+            + (f" <span style='color:{theme.MUTED}'>· {html.escape(unit)}</span>" if unit else "")
+            + f" &nbsp;<span style='color:#9ca3af; font-size:8pt; font-family:Consolas,monospace'>"
+            f"{html.escape(technical)}</span>"
         )
-        name.setTextFormat(Qt.TextFormat.RichText)
-        widgets.append(name)
-        holder = cell(*widgets)
+        top.setTextFormat(Qt.TextFormat.RichText)
+        parts = [html.escape(note)] if note else []
+        if info is None:
+            parts.append(
+                f"<span style='color:{theme.WARN}'>{tr('není v katalogu knihovny')}</span>"
+            )
+        bottom = QLabel(" · ".join(parts))
+        bottom.setTextFormat(Qt.TextFormat.RichText)
+        bottom.setStyleSheet(f"color: {theme.MUTED}; font-size: 9pt;")
+        if not parts:
+            bottom.hide()  # ne setVisible(True): bez rodiče by problikl jako okno
+        box = QWidget()
+        column = QVBoxLayout(box)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        column.addWidget(top)
+        column.addWidget(bottom)
+        holder = cell(box)
         holder.setToolTip(item.column + (f"\n{text}" if text else ""))
         return holder
 
@@ -865,6 +1034,12 @@ class DimensionsPage(QWidget):
         return holder
 
     def _update_preview(self) -> None:
+        if self._mode == TASKS:
+            names = task_axis_names(dimensions_to_task_items(self._work))
+            label = tasks.label(self._current_key) if self._current_key else ""
+            current = next((i for i, n in enumerate(names) if label and n.startswith(label)), -1)
+            self.preview.set_axes(names, current)
+            return
         enabled = [d for d in self._work if d.enabled]
         names = [d.display_name or d.key for d in enabled]
         keys = [d.key for d in enabled]
@@ -877,8 +1052,12 @@ class DimensionsPage(QWidget):
         n_items = sum(1 for d in dims for i in d.items if i.enabled)
         custom = self._path is not None and self._path.is_file()
         self.subtitle.setText(
-            tr("{d} dimenzí · {i} položek · platí pro všechny pacienty").format(
-                d=len(dims), i=n_items
+            (
+                tr("{d} úlohy · {i} položek · platí pro všechny pacienty")
+                if self._mode == TASKS
+                else tr("{d} dimenzí · {i} položek · platí pro všechny pacienty")
+            ).format(
+                d=len([d for d in dims if d.items] if self._mode == TASKS else dims), i=n_items
             )
             + (" · " + tr("vlastní úpravy") if custom else " · " + tr("výchozí sada aplikace"))
         )
@@ -973,12 +1152,27 @@ class DimensionsPage(QWidget):
             for d in self._work:
                 for i in d.items:
                     used.setdefault(i.column, []).append(d.display_name)
+            if self._mode == TASKS:
+                # u osy úlohy: ve které dimenzi řeči feature také je
+                used = {}
+                for d in self._stores[DIMENSIONS][1]:
+                    for i in d.items:
+                        used.setdefault(i.column, []).append(d.display_name)
             dialog = FeaturePickerDialog(
-                self.catalog(), used, self.coverage, dim.display_name, self
+                self.catalog(),
+                used,
+                self.coverage,
+                dim.display_name,
+                self,
+                task=dim.key if self._mode == TASKS else None,
             )
             if dialog.exec() != QDialog.DialogCode.Accepted or dialog.chosen is None:
                 return False
             column, item_tasks = dialog.chosen
+        if self._mode == TASKS:
+            if any(i.column == column for i in dim.items):
+                return False  # v ose úlohy je každá feature jednou
+            item_tasks = (dim.key,)
         dim.items.append(Item(column, tuple(item_tasks or contract.TASKS)))
         self._changed(rebuild_table=True)
         return True
@@ -1022,7 +1216,7 @@ class DimensionsPage(QWidget):
 
     def save(self, *, notify: bool = True) -> bool:
         """Uloží úpravy; s chybou (`problems`) neuloží a s `notify` řekne proč."""
-        issues = problems(self._work)
+        issues = [] if self._mode == TASKS else problems(self._work)
         self.last_problems = issues
         if issues and not notify:
             return False
@@ -1036,14 +1230,23 @@ class DimensionsPage(QWidget):
         if self._path is None:
             return False
         try:
-            save_dimensions(self._path, self._work)
+            if self._mode == TASKS:
+                save_task_items(self._path, dimensions_to_task_items(self._work))
+            else:
+                save_dimensions(self._path, self._work)
         except OSError as exc:
             QMessageBox.warning(self, tr("Dimenze nejdou uložit"), str(exc))
             return False
         self._saved = copy_dimensions(self._work)
         self._changed()
-        self.saved.emit(copy_dimensions(self._saved))
+        self._emit_saved()
         return True
+
+    def _emit_saved(self) -> None:
+        if self._mode == TASKS:
+            self.tasks_saved.emit(dimensions_to_task_items(self._saved))
+        else:
+            self.saved.emit(copy_dimensions(self._saved))
 
     def discard(self) -> None:
         self._work = copy_dimensions(self._saved)
@@ -1054,7 +1257,9 @@ class DimensionsPage(QWidget):
             answer = QMessageBox.question(
                 self,
                 tr("Obnovit výchozí dimenze"),
-                tr("Vlastní úpravy dimenzí se smažou a platí dimenze aplikace. Pokračovat?"),
+                tr("Vlastní úpravy položek úloh se smažou a platí výchozí. Pokračovat?")
+                if self._mode == TASKS
+                else tr("Vlastní úpravy dimenzí se smažou a platí dimenze aplikace. Pokračovat?"),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
@@ -1064,12 +1269,17 @@ class DimensionsPage(QWidget):
             except OSError as exc:
                 QMessageBox.warning(self, tr("Obnovit výchozí dimenze"), str(exc))
                 return
-        defaults = load_dimensions()
+        defaults = (
+            task_items_to_dimensions(load_task_items())
+            if self._mode == TASKS
+            else load_dimensions()
+        )
         self._saved = copy_dimensions(defaults)
         self._work = copy_dimensions(defaults)
+        self._error = ""
         self.error_bar.hide()
         self._fill_list(self._current_key)
-        self.saved.emit(copy_dimensions(self._saved))
+        self._emit_saved()
 
     def import_file(self, path: Path | None = None) -> bool:
         """Načte dimenze ze souboru jako neuložené úpravy."""
@@ -1081,7 +1291,11 @@ class DimensionsPage(QWidget):
                 return False
             path = Path(name)
         try:
-            loaded = load_dimensions(path)
+            loaded = (
+                task_items_to_dimensions(load_task_items(path))
+                if self._mode == TASKS
+                else load_dimensions(path)
+            )
         except Exception as exc:  # noqa: BLE001  YAML, chybějící klíče, špatný směr…
             QMessageBox.warning(
                 self, tr("Import dimenzí"), tr("Soubor nejde načíst: {e}").format(e=exc)
@@ -1094,10 +1308,18 @@ class DimensionsPage(QWidget):
     def export_file(self, path: Path | None = None) -> Path | None:
         if path is None:
             name, _ = QFileDialog.getSaveFileName(
-                self, tr("Export dimenzí"), "dimenze.yaml", tr("Dimenze (*.yaml)")
+                self,
+                tr("Export dimenzí"),
+                "ulohy.yaml" if self._mode == TASKS else "dimenze.yaml",
+                tr("Dimenze (*.yaml)"),
             )
             if not name:
                 return None
             path = Path(name)
-        path.write_text(dumps_dimensions(self._work), encoding="utf-8")
+        text = (
+            dumps_task_items(dimensions_to_task_items(self._work))
+            if self._mode == TASKS
+            else dumps_dimensions(self._work)
+        )
+        path.write_text(text, encoding="utf-8")
         return path

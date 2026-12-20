@@ -54,6 +54,7 @@ PROTOCOL_ROW = 1  # řádek s výběrem protokolů nad vyšetřeními
 NOTE_COL = 2  # sloupec poznámky k vyšetření („před medikací“), 1. 11. 2026
 TASK_COL0 = 3  # první sloupec úloh
 REVERT_LINK = "revert"
+NEW, EXISTING = "new", "existing"  # koho průvodce hodnotí (20. 12. 2026)
 
 
 @dataclass(slots=True)
@@ -129,6 +130,7 @@ class SeriesEditor(QWidget):
         self._recursive = recursive
         self._visits: list[SeriesVisit] = []
         self._building = False
+        self._kind = NEW
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -166,6 +168,16 @@ class SeriesEditor(QWidget):
         self.known.hide()
         person_layout.addWidget(self.known)
         layout.addWidget(person)
+        # existující pacient: kdo to je a co už má, velkým písmem pod výběrem
+        self.patient_info = QLabel("")
+        self.patient_info.setTextFormat(Qt.TextFormat.RichText)
+        self.patient_info.setWordWrap(True)
+        self.patient_info.setStyleSheet(
+            f"QLabel {{ background: {theme.ACCENT_SOFT}; border: 1px solid #bfdbfe;"
+            " border-radius: 10px; padding: 12px 16px; font-size: 12pt; }"
+        )
+        self.patient_info.hide()
+        layout.addWidget(self.patient_info)
 
         head = QHBoxLayout()
         title = QLabel(tr("Vyšetření"))
@@ -222,14 +234,49 @@ class SeriesEditor(QWidget):
 
     # --- pacient --------------------------------------------------------------------
 
+    def kind(self) -> str:
+        return self._kind
+
+    def set_kind(self, kind: str) -> None:
+        """Nový pacient (označení se píše), nebo existující (výběr ze seznamu s údaji)."""
+        if kind not in (NEW, EXISTING):
+            return
+        self._kind = kind
+        self.subject.lineEdit().setPlaceholderText(
+            tr("vyberte pacienta") if kind == EXISTING else tr("ID pacienta")
+        )
+        self.reload_patients()
+        self._subject_changed()
+
     def reload_patients(self) -> None:
         self._patients = {patient_key(p.subject): p for p in self._patients_source()}
         current = self.subject.currentText()
         self.subject.blockSignals(True)
         self.subject.clear()
-        self.subject.addItems(sorted(p.subject for p in self._patients.values()))
+        if self._kind == EXISTING:  # u nového pacienta se seznam nenabízí
+            self.subject.addItems(sorted(p.subject for p in self._patients.values()))
         self.subject.setCurrentText(current)
         self.subject.blockSignals(False)
+
+    def known_patient(self) -> SeriesPatient | None:
+        return self._patients.get(patient_key(self.subject.currentText()))
+
+    def _info_text(self, known: SeriesPatient | None) -> str:
+        if known is None:
+            if not self._patients:
+                return tr("V aplikaci zatím žádný pacient není; zvolte Nový pacient.")
+            return tr("Vyberte pacienta ze seznamu, nebo začněte psát jeho označení.")
+        parts = []
+        if known.sex:
+            parts.append(tr("žena") if known.sex == meta.FEMALE else tr("muž"))
+        if known.birth_year:
+            parts.append(tr("narozen(a) {year}").format(year=known.birth_year))
+        parts.append(tr("vyšetření: {n}").format(n=len(known.visits)))
+        dates = sorted(a.date for a in known.visits if a.date)
+        if dates:
+            parts.append(tr("poslední {date}").format(date=_date_text(dates[-1])))
+        name = f"<span style='font-size: 15pt; font-weight: 700;'>{known.subject}</span>"
+        return name + "&nbsp;&nbsp;" + " · ".join(parts)
 
     def set_patient(self, subject: str, age: float | None = None, sex: str = "") -> None:
         """Předvyplnění pacienta (Nové vyšetření… u pacienta, Další vyšetření)."""
@@ -245,13 +292,17 @@ class SeriesEditor(QWidget):
 
     def _subject_changed(self) -> None:
         known = self._patients.get(patient_key(self.subject.currentText()))
+        existing = self._kind == EXISTING
         if known is not None:
-            if known.sex and not self.sex.currentData():
+            # u existujícího pacienta platí údaje vybraného, i když pole něco obsahovala
+            if known.sex and (existing or not self.sex.currentData()):
                 self.sex.setCurrentIndex(max(0, self.sex.findData(known.sex)))
-            if known.birth_year and not self.birth_year.text().strip():
+            if known.birth_year and (existing or not self.birth_year.text().strip()):
                 self.birth_year.setText(str(known.birth_year))
             self.known.setText(tr("z katalogu · {n} vyšetření").format(n=len(known.visits)))
-        self.known.setVisible(known is not None)
+        self.known.setVisible(known is not None and not existing)
+        self.patient_info.setVisible(existing)
+        self.patient_info.setText(self._info_text(known) if existing else "")
         self._load_previous()
         self._refill()
 
@@ -664,6 +715,8 @@ class SeriesEditor(QWidget):
         out = []
         if not self.subject_text():
             out.append(tr("Vyplňte pacienta."))
+        elif self._kind == EXISTING and self.known_patient() is None:
+            out.append(tr("Vyberte pacienta ze seznamu."))
         filled = [v for v in self._visits if any(c.recordings for c in v.cells.values())]
         if not filled:
             out.append(tr("Vyberte složku aspoň pro jednu úlohu."))

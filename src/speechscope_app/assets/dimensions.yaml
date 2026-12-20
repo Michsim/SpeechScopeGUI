@@ -1,88 +1,98 @@
 # Dimenze řeči pro srovnání s normou (pavouk) a jejich položky.
 # direction: higher = vyšší hodnota je horší, lower = nižší je horší,
 # both = odchylka na kteroukoli stranu je horší (z-skóre v absolutní hodnotě).
-# log: true = z-skóre po logaritmu (šikmé rozdělení: pauzy, VOT).
+# log: true = z-skóre po logaritmu (šikmé rozdělení: pauzy, nepravidelnost DDK).
+# Výběr položek určil uživatel 20. 12. 2026 (klinický rozum, neměnit bez domluvy).
 format: 1
 
 dimensions:
   - key: voice
-    name: Kvalita hlasu
-    name_en: Voice quality
+    name: Fonace
+    name_en: Phonation
     items:
-      - column: acoustic.quality.perturbation.hnr
+      - column: acoustic.pitch.phonation.std  # F0 SD, nestabilita výšky hlasu
         tasks: [phonation]
-        direction: lower
+        direction: higher
       - column: acoustic.quality.cpp.cpp
         tasks: [phonation]
         direction: lower
-      - column: acoustic.quality.cpp.cpp
+
+  - key: respiration
+    name: Respirace
+    name_en: Respiration
+    items:
+      # MPT platí jen při pokynu držet hlas co nejdéle; jinak položku na stránce
+      # Dimenze vypnout
+      - column: acoustic.respiration.mpt.mpt
+        tasks: [phonation]
+        direction: lower
+      - column: acoustic.respiration.rate  # RSR, nádechy za minutu
         tasks: [spontaneous]
-        direction: lower
+        direction: both
 
   - key: articulation
     name: Artikulace
     name_en: Articulation
     items:
-      - column: acoustic.ddk.vot.median
-        tasks: [ddk]
-        direction: higher
-      - column: acoustic.articulation.vowels.FRI
-        tasks: [spontaneous, reading]
+      - column: acoustic.articulation.vowels.VSA
+        tasks: [spontaneous]
         direction: lower
-      - column: acoustic.ddk.regularity
-        tasks: [ddk]
-        direction: higher
-        log: true
-      #- column: acoustic.ddk.intensity.rirv
-      #  tasks: [ddk]
-      #  direction: lower
+      - column: acoustic.articulation.vowels.FRI
+        tasks: [spontaneous]
+        direction: lower
 
-  - key: tempo
-    name: Tempo řeči
-    name_en: Speech tempo
+  - key: ddk
+    name: Diadochokineze
+    name_en: Diadochokinesis
     items:
       - column: acoustic.ddk.rate
         tasks: [ddk]
         direction: both  # zpomalené i zrychlené (festinace) tempo je patologické
-      - column: acoustic.timing.speech_rate.articulation_rate
-        tasks: [spontaneous, reading]
-        direction: both
-
-  - key: pauses
-    name: Pauzy
-    name_en: Pauses
-    items:
-      - column: acoustic.pauses.all.median
-        tasks: [spontaneous, reading]
+      - column: acoustic.ddk.regularity  # nepravidelnost rytmu
+        tasks: [ddk]
         direction: higher
         log: true
+
+  - key: timing
+    name: Timing
+    name_en: Timing
+    items:
+      - column: acoustic.pauses.all.median  # DPI, délka pauz (ticho i nádech)
+        tasks: [spontaneous]
+        direction: higher
+        log: true
+      - column: acoustic.timing.speech_rate.articulation_rate  # NSR
+        tasks: [reading]
+        direction: both
 
   - key: prosody
     name: Prozódie
     name_en: Prosody
     items:
       - column: acoustic.pitch.f0.std
-        tasks: [reading, spontaneous]
+        tasks: [reading]
         direction: lower
       - column: acoustic.intensity.stats.std
-        tasks: [reading, spontaneous]
+        tasks: [reading]
         direction: lower
 
-  - key: breathing
-    name: Dýchání
-    name_en: Breathing
+  - key: lexicon
+    name: Jazyk · lexikon
+    name_en: Language · lexicon
     items:
-      - column: acoustic.pauses.breath.per_minute
-        tasks: [spontaneous, reading]
-        direction: both
-      - column: acoustic.pauses.breath.median
-        tasks: [spontaneous, reading]
-        direction: both
-        log: true
+      - column: linguistic.lexical.content_density
+        tasks: [spontaneous]
+        direction: lower
+      - column: linguistic.lexical.mattr  # lexikální diverzita
+        tasks: [spontaneous]
+        direction: lower
+      - column: linguistic.lexical.ngrams  # opakování frází
+        tasks: [spontaneous]
+        direction: higher
 
   - key: syntax
-    name: Syntax
-    name_en: Syntax
+    name: Jazyk · syntax
+    name_en: Language · syntax
     items:
       - column: linguistic.syntactic.mlu  # průměrná délka výpovědi
         tasks: [spontaneous]
@@ -91,19 +101,5 @@ dimensions:
         tasks: [spontaneous]
         direction: lower
       - column: linguistic.syntactic.csr  # vedlejší věty (souřadné i podřadné) na výpověď
-        tasks: [spontaneous]
-        direction: lower
-
-  - key: lexicon
-    name: Slovní zásoba
-    name_en: Vocabulary
-    items:
-      - column: linguistic.lexical.mattr  # lexikální diverzita
-        tasks: [spontaneous]
-        direction: lower
-      - column: linguistic.lexical.ngrams  # opakování frází
-        tasks: [spontaneous]
-        direction: higher
-      - column: linguistic.lexical.content_density
         tasks: [spontaneous]
         direction: lower

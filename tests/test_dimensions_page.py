@@ -127,3 +127,89 @@ def test_picker_offers_catalog_columns(window, qtbot) -> None:  # noqa: ANN001
     dialog._accept_item(dialog.tree.currentItem())
     column, tasks = dialog.chosen
     assert column == "acoustic.pitch.f0.std" and tasks
+
+
+def test_tasks_mode_edits_own_items_and_saves(window, tmp_path: Path) -> None:  # noqa: ANN001
+    """Přepínač Úlohy: položky os pavouka podle úloh, vlastní soubor, dimenze beze změny."""
+    from speechscope_app import contract
+    from speechscope_app.ui.main_window import PAGE_DIMENSIONS
+    from speechscope_app.ui.pages.dimensions import DIMENSIONS, TASKS
+
+    window.nav.setCurrentRow(PAGE_DIMENSIONS)
+    page = window.dimensions_page
+    path = window.settings.task_axes_file()
+    dims_before = [d.key for d in page.dimensions()]
+    page.set_mode(TASKS)
+    assert page.mode() == TASKS and sorted(d.key for d in page.dimensions()) == sorted(
+        contract.TASKS
+    )
+    # osy jsou dané úlohami: bez názvu, mazání, nové osy a sloupce úloh
+    assert page.new_btn.isHidden() and page.delete_btn.isHidden() and page.name_field.isHidden()
+    assert page.table.isColumnHidden(2) and not page.task_title.isHidden()
+    assert page.select_dimension("ddk") and page.task_title.text() == "DDK"
+    columns = [i.column for i in page.current().items]
+    assert "acoustic.ddk.vot.median" in columns and not page.dirty()
+    assert "Spontánní řeč · jazyk" in page.preview._names
+
+    vot = next(i for i in page.current().items if i.column == "acoustic.ddk.vot.median")
+    page._set(vot, enabled=False)
+    assert page.add_item("acoustic.ddk.vowel_length")
+    assert not page.add_item("acoustic.ddk.vowel_length")  # v ose jen jednou
+    assert page.current().items[-1].tasks == ("ddk",) and page.dirty()
+    assert page.changed_keys() == {"ddk"}
+
+    # dimenze mají vlastní rozpracovaný stav a přepnutí ho nezahodí
+    page.set_mode(DIMENSIONS)
+    assert [d.key for d in page.dimensions()] == dims_before and not page.dirty()
+    page.set_mode(TASKS)
+    assert page.dirty() and page.current().key == "ddk"
+
+    assert page.save(notify=False) and path.is_file() and not page.dirty()
+    assert not window.settings.dimensions_file().exists()  # dimenze se neukládaly
+    saved = dm.load_task_items(path)
+    assert [i.column for i in saved["ddk"]][-1] == "acoustic.ddk.vowel_length"
+    assert not next(i for i in saved["ddk"] if i.column == "acoustic.ddk.vot.median").enabled
+    assert window.assessment_page._task_items["ddk"][-1].column == "acoustic.ddk.vowel_length"
+
+    exported = page.export_file(tmp_path / "ulohy.yaml")
+    page.reset_defaults(confirm=False)
+    assert not path.exists() and page.task_items() == dm.load_task_items()
+    assert page.import_file(exported) and page.dirty()
+    page.discard()
+    assert not page.dirty()
+
+
+def test_switching_dimensions_opens_no_windows(window, qtbot) -> None:  # noqa: ANN001
+    """Buňky tabulky se nesmí ukázat dřív, než mají rodiče (probliklo by samostatné okno).
+
+    Okno se schová dřív, než volání skončí, takže se hlídají události Show u oken."""
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from speechscope_app.ui.main_window import PAGE_DIMENSIONS
+    from speechscope_app.ui.pages.dimensions import TASKS
+
+    class Watch(QObject):
+        def __init__(self) -> None:
+            super().__init__()
+            self.shown: list[str] = []
+
+        def eventFilter(self, obj, event) -> bool:  # noqa: ANN001, N802
+            if event.type() == QEvent.Type.Show and isinstance(obj, QWidget) and obj.isWindow():
+                self.shown.append(type(obj).__name__)
+            return False
+
+    window.show()
+    window.nav.setCurrentRow(PAGE_DIMENSIONS)
+    page = window.dimensions_page
+    watch = Watch()
+    QApplication.instance().installEventFilter(watch)
+    try:
+        for mode in (None, TASKS):
+            if mode:
+                page.set_mode(mode)
+            for dim in list(page.dimensions()):
+                page.select_dimension(dim.key)
+    finally:
+        QApplication.instance().removeEventFilter(watch)
+    assert watch.shown == []

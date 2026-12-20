@@ -13,10 +13,12 @@ from speechscope_app import contract, i18n
 from speechscope_app.backend.dimensions import (
     Dimension,
     Item,
-    by_task,
     evaluate,
+    evaluate_tasks,
     load_dimensions,
+    load_task_items,
     parse_dimensions,
+    task_items_from_dimensions,
     visit_values,
 )
 from speechscope_app.backend.library import Library
@@ -27,13 +29,13 @@ def test_bundled_dimensions_match_library_catalog(fake_library: Library) -> None
     dims = load_dimensions()
     assert [d.key for d in dims] == [
         "voice",
+        "respiration",
         "articulation",
-        "tempo",
-        "pauses",
+        "ddk",
+        "timing",
         "prosody",
-        "breathing",
-        "syntax",
         "lexicon",
+        "syntax",
     ]
     columns_by_task: dict[str, set[str]] = {}
     for task in contract.TASKS:
@@ -46,7 +48,7 @@ def test_bundled_dimensions_match_library_catalog(fake_library: Library) -> None
                 assert item.column in columns_by_task[task], (dim.key, item.column, task)
     i18n.activate("en")
     try:
-        assert dims[0].display_name == "Voice quality"
+        assert dims[0].display_name == "Phonation"
     finally:
         i18n.activate("cs")
 
@@ -134,7 +136,16 @@ def test_evaluate_scores_dimensions_and_explains_missing(tmp_path: Path) -> None
     assert phon_sel.same_sex and phon_sel.widened and phon_sel.window == 15  # mužů v ±10 málo
 
     # tytéž položky po úlohách: osa na úlohu, jedna položka = stejné skóre jako její dimenze
-    tasks_ev = by_task(ev)
+    rows = {"phonation": phon, "reading": read}
+    tasks_ev = evaluate_tasks(
+        task_items_from_dimensions(DIMS),
+        rows,
+        norm,
+        dimensions=DIMS,
+        age=64,
+        sex="m",
+        same_sex=True,
+    )
     assert [r.dimension.key for r in tasks_ev.results] == ["task:phonation", "task:reading"]
     phonation, reading = tasks_ev.results
     assert phonation.dimension.display_name == "Fonace" and len(phonation.scored) == 2
@@ -143,13 +154,15 @@ def test_evaluate_scores_dimensions_and_explains_missing(tmp_path: Path) -> None
         reading.score == pytest.approx(pauses.score) and reading.items[0].group == "Pauzy a tempo"
     )
     assert {i.group for i in phonation.items} == {voice.dimension.display_name}
-    assert tasks_ev.selections is ev.selections
+    assert set(tasks_ev.selections) == set(ev.selections)
 
     # norma bez úlohy: položka má důvod, dimenze chybí
     only_phon = Norm(NormInfo(name="Fonace"), controls_frame()[lambda f: f["task"] == "phonation"])
     ev2 = evaluate(DIMS, {"phonation": phon, "reading": read}, only_phon, age=64)
     assert ev2.results[1].reason == "norma nemá úlohu Čtení" and not ev2.results[1].shown
-    missing_axis = by_task(ev2).results[1]
+    missing_axis = evaluate_tasks(
+        task_items_from_dimensions(DIMS), rows, only_phon, dimensions=DIMS, age=64
+    ).results[1]
     assert not missing_axis.shown and missing_axis.reason == "norma nemá úlohu Čtení"
     # chybějící hodnota ve vyšetření
     ev3 = evaluate(DIMS, {"phonation": pd.DataFrame({JIT: [float("nan")], HNR: [20.0]})}, norm)
@@ -232,3 +245,57 @@ def test_task_axis_splits_spontaneous_into_acoustics_and_language() -> None:
     assert key == "task:spontaneous:acoustic" and name.endswith("· akustika")
     key, name = task_axis("spontaneous", "linguistic.lexical.mattr")
     assert key == "task:spontaneous:language" and name.endswith("· jazyk")
+
+
+def test_bundled_task_axes_match_library_catalog(fake_library: Library) -> None:
+    """Přibalené osy podle úloh: každý sloupec existuje v katalogu pro svou úlohu."""
+    items = load_task_items()
+    assert list(items) == ["phonation", "ddk", "reading", "spontaneous"]
+    for task, rows in items.items():
+        columns = {c for f in fake_library.features(task) for c in f.columns}
+        assert rows and all(i.tasks == (task,) for i in rows)
+        for item in rows:
+            assert item.column in columns, (task, item.column)
+    # čtení a akustika spontánní řeči mají stejné položky, jazyk je jen u spontánní řeči
+    acoustic = [i.column for i in items["spontaneous"] if not i.column.startswith("linguistic.")]
+    assert acoustic == [i.column for i in items["reading"]]
+    assert sum(i.column.startswith("linguistic.") for i in items["spontaneous"]) == 6
+
+
+def test_evaluate_tasks_uses_own_items_and_custom_task_axis() -> None:
+    """Osy podle úloh berou vlastní seznam feature; štítek dimenze jen u společných položek."""
+    norm = Norm(NormInfo(name="Test"), controls_frame())
+    rows = {"phonation": pd.DataFrame({"path": ["p.wav"], JIT: [3.0], HNR: [12.0]})}
+    own = {"phonation": [Item(JIT, ("phonation",), HIGHER, log=True)]}
+    dims = [Dimension("voice", "Hlas", [Item(HNR, ("phonation",), LOWER)])]
+    ev = evaluate_tasks(own, rows, norm, dimensions=dims)
+    assert [r.dimension.key for r in ev.results] == ["task:phonation"]
+    axis = ev.results[0]
+    assert [i.item.column for i in axis.items] == [JIT] and axis.shown and axis.score > 2
+    assert axis.items[0].group == ""  # jitter v žádné dimenzi není
+    # úloha bez seznamu feature osu nemá
+    assert evaluate_tasks({}, rows, norm).results == []
+
+
+def test_feature_labels_cover_bundled_items_and_exist_in_catalog(fake_library: Library) -> None:
+    """Klinické názvy: každý sloupec tabulky existuje v katalogu a každá přibalená položka
+    dimenzí i os úloh název má (česky i anglicky)."""
+    from speechscope_app.backend import feature_labels
+
+    catalog = {c for f in fake_library.features() for c in f.columns}
+    assert set(feature_labels.known()) <= catalog
+    used = {i.column for d in load_dimensions() for i in d.items}
+    used |= {i.column for rows in load_task_items().values() for i in rows}
+    assert used <= set(feature_labels.known())
+    cs = feature_labels.label_for("acoustic.pauses.all.median")
+    assert cs is not None and cs.label == "DPI" and "pauz" in cs.text
+    i18n.activate("en")
+    try:
+        en = feature_labels.label_for("acoustic.ddk.rate")
+        assert en is not None and en.label == "DDK rate" and "syllables" in en.text
+    finally:
+        i18n.activate("cs")
+    assert feature_labels.label_for("acoustic.nope") is None
+    assert feature_labels.fallback("Medián délky pauz, bez nádechů", "median").label == (
+        "Medián délky pauz"
+    )

@@ -75,6 +75,7 @@ from ..backend.norm_build import (
 )
 from ..backend.norms import all_norms, outdated_features, register_custom_tasks
 from ..backend.protocol import Protocol, all_protocols, slugify
+from ..backend.report import ReportOptions
 from ..backend.results import merge_results
 from ..backend.settings import AppSettings
 from ..backend.trash import send_to_trash
@@ -313,6 +314,12 @@ class MainWindow(QMainWindow):
         self.assessment_page.set_dimensions(dims)
         self.dimensions_page.set_source(dims, self.settings.dimensions_file(), dims_error)
         self.dimensions_page.saved.connect(self.assessment_page.set_dimensions)
+        task_items, axes_error = dimensions_mod.load_effective_task_items(
+            self.settings.task_axes_file()
+        )
+        self.assessment_page.set_task_items(task_items)
+        self.dimensions_page.set_task_source(task_items, self.settings.task_axes_file(), axes_error)
+        self.dimensions_page.tasks_saved.connect(self.assessment_page.set_task_items)
         self.assessment_page.set_orientation(self.settings.spider_orientation)
         self.assessment_page.orientation_changed.connect(self._spider_orientation_changed)
         self.assessment_page.set_scale(self.settings.trend_scale, emit=False)
@@ -327,6 +334,10 @@ class MainWindow(QMainWindow):
         )
         self.assessment_page.scale_changed.connect(self._trend_scale_changed)
         self.assessment_page.spider_group_changed.connect(self._spider_group_changed)
+        self.assessment_page.set_report_options(
+            ReportOptions.from_dict(self.settings.report_options)
+        )
+        self.assessment_page.report_options_changed.connect(self._report_options_changed)
         self.assessment_page.form_changed.connect(self._trend_form_changed)
         self.assessment_page.trend_selection_changed.connect(self._trend_selection_changed)
         self.assessment_page.norm_choice_changed.connect(self._norm_choice_changed)
@@ -514,6 +525,9 @@ class MainWindow(QMainWindow):
 
     def _spider_orientation_changed(self, orientation: str) -> None:
         self.settings.spider_orientation = orientation
+
+    def _report_options_changed(self, options: ReportOptions) -> None:
+        self.settings.report_options = options.to_dict()
 
     def _spider_group_changed(self, group: str) -> None:
         self.settings.spider_group = group

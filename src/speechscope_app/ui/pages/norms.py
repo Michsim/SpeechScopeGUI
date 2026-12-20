@@ -239,7 +239,8 @@ class NormCard(QFrame):
         self.quality_pill.setToolTip(
             tr("Nahrávky kontrol, které neprošly kontrolou kvality a nejsou vyřazené.")
         )
-        self.quality_pill.setVisible(bool(open_problems))
+        if not open_problems:
+            self.quality_pill.hide()  # ne setVisible(True): bez rodiče by problikl jako okno
         head.addWidget(self.quality_pill, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(head)
         lines = [norm_overview(norm)]

@@ -56,6 +56,7 @@ class StatusHeader(QFrame):
         outer.setContentsMargins(16, 12, 16, 12)
         outer.setSpacing(6)
         top = QHBoxLayout()
+        self.top = top  # stránka může před nadpis vložit návrat (Pacienti, 20. 12. 2026)
         top.setSpacing(12)
         text = QVBoxLayout()
         text.setSpacing(2)

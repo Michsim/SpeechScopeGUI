@@ -25,6 +25,30 @@ from speechscope_app.ui.pages.assessment import PendingCard, format_number, wors
 from speechscope_app.ui.widgets.spider_chart import Axis, SpiderChart, format_sd
 
 PAUSE = "acoustic.pauses.all.median"  # jediná položka dimenze Pauzy
+TEST_DIMENSIONS = Path(__file__).with_name("dimensions_test.yaml")
+
+
+@pytest.fixture(autouse=True)
+def fixed_dimensions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stránka počítá s pevnou testovací sadou dimenzí, ne s přibalenou.
+
+    Přibalená sada je klinický výběr a mění se; testy stránky ověřují chování
+    (pavouk, strom, vývoj), ne to, které feature v dimenzích právě jsou.
+    """
+    load = evaluate_mod.load_dimensions
+
+    def fixed(path: Path | None = None) -> list[Dimension]:
+        return load(TEST_DIMENSIONS if path is None else path)
+
+    monkeypatch.setattr(evaluate_mod, "load_dimensions", fixed)
+    monkeypatch.setattr("speechscope_app.ui.pages.assessment.load_dimensions", fixed)
+
+    # osy podle úloh odvozené z téže testovací sady, ne z přibaleného seznamu feature úloh
+    def fixed_tasks(path: Path | None = None) -> dict[str, list[Item]]:
+        return evaluate_mod.task_items_from_dimensions(fixed())
+
+    monkeypatch.setattr(evaluate_mod, "load_task_items", fixed_tasks)
+    monkeypatch.setattr("speechscope_app.ui.pages.assessment.load_task_items", fixed_tasks)
 
 
 @pytest.fixture
@@ -199,23 +223,55 @@ def test_manual_assessment_create_score_edit_and_delete(
     assert page.card(0).pill.text() == "mimo normu"
     axes = page.chart.axes()
     assert [a.label for a in axes] == ["Kvalita hlasu", "Pauzy"] and axes[0].band == "bad"
-    assert "Syntax: potřebuje úlohu Spontánní řeč" in page.missing_label.text()
-    assert "Slovní zásoba: potřebuje úlohu Spontánní řeč" in page.missing_label.text()
+    assert "Syntax" in page.missing_label.text()
+    assert "Syntax: potřebuje úlohu Spontánní řeč" in page.missing_label.toolTip()
+    assert "Slovní zásoba: potřebuje úlohu Spontánní řeč" in page.missing_label.toolTip()
     assert page.tree.topLevelItemCount() == 8
     voice = page.tree.topLevelItem(0)
     assert voice.text(0) == "Kvalita hlasu" and voice.childCount() == 2
-    assert not voice.isExpanded()  # ve výchozím stavu je vše sbalené
+    # podoba D: dlaždice dimenzí, strom ukazuje jen vybranou (výchozí = největší odchylka)
+    assert len(page.tiles.tiles) == 8 and page.selected_dimension() == "pauses"
+    assert page.tiles.current() == "pauses" and page.tree_title.text() == "Pauzy"
+    shown = [i for i in range(8) if not page.tree.topLevelItem(i).isHidden()]
+    assert len(shown) == 1 and page.tree.topLevelItem(shown[0]).text(0) == "Pauzy"
+    assert page.tree.topLevelItem(shown[0]).isExpanded() and voice.isHidden()
+    assert page.tiles.tile("voice").word.text() == "mimo normu"
+    # položky vybrané dimenze jsou řádky na dva řádky, strom je vidět jen u „všechny položky“
+    assert page.tree.isHidden() and not page.item_rows.isHidden()
+    assert len(page.item_rows.rows) == 1 and page.item_rows.rows[0].info.score is not None
+    assert page.item_rows.rows[0].norm.text().startswith("norma ")
+    assert page.tiles.tile("syntax").info.score is None
+    assert page.expand_all_btn.isHidden()
+    page.all_items_btn.click()  # všechny položky: strom všech dimenzí, žádná dlaždice vybraná
+    assert page.all_items() and page.tiles.current() == ""
+    assert not any(page.tree.topLevelItem(i).isHidden() for i in range(8))
+    assert not page.expand_all_btn.isHidden()
+    assert not page.tree.isHidden() and page.item_rows.isHidden()
+    page.tiles.tile("syntax").click()
+    assert not page.all_items() and voice.isHidden() and page.selected_dimension() == "syntax"
+    page.tiles.tile("voice").click()
     hnr = voice.child(0)  # HNR a CPP z fonace; CPP ze spontánní řeči tu není
     assert hnr.text(1) == "Fonace" and hnr.text(2).startswith("12,0")
     assert "Fonace: " in page.selection_label.text() and "jen muži" in page.selection_label.text()
     assert "60 osob" in page.about.text() and page.image_btn.isEnabled()
+    # podoba A: nahrávky a O normě sbalené do řádku se souhrnem, zbytek akcí pod ⋯
+    assert page.rec_body.isHidden() and page.about.isHidden()
+    assert "nahrávek: 2" in page.rec_toggle.text() and "O normě · " in page.about_toggle.text()
+    page.rec_toggle.click()
+    assert not page.rec_body.isHidden() and page.rec_toggle.text().startswith("▾")
+    page.rec_toggle.click()
+    page._sync_more_menu()
+    assert [a.isEnabled() for a, _b in page._more_actions] == [
+        b.isEnabled() for _a, b in page._more_actions
+    ]
+    assert page.title_bar.isHidden() == page.in_detail()
     # přepínač Pavouk podle dimenzí řeči · úloh: tytéž položky seskupené po úlohách
     changed: list[str] = []
     page.spider_group_changed.connect(changed.append)
     page.group_switch.buttons[1].click()
     assert page.spider_group() == "tasks" and changed == ["tasks"]
     assert [a.label for a in page.chart.axes()] == ["Fonace", "Čtení"]
-    assert page.chart_title.text() == "Odchylka od normy po úlohách"
+    assert page.chart_title.text() == "Odchylka od normy" and page.spider_group() == "tasks"
     assert not page.missing_label.isVisibleTo(page) and page.tree.topLevelItemCount() == 2
     phonation = page.tree.topLevelItem(0)
     assert phonation.text(0) == "Fonace" and phonation.text(1) == "Kvalita hlasu"
@@ -304,8 +360,9 @@ def test_norm_protocol_mismatch_is_shown(qtbot: QtBot, settings: AppSettings) ->
     assert "jen orientační" in page.recordings_note.text()
     # štítek v hlavičce pacienta, v tooltipu oba protokoly
     pills = page.header._pill_widgets
-    assert [p.text() for p in pills] == ["jiný protokol než norma: Fonace"]
-    assert "norma Fonace, základní" in pills[0].toolTip()
+    # první štítek je pásmo pacienta, za ním varování o protokolu
+    assert [p.text() for p in pills][1:] == ["jiný protokol než norma: Fonace"]
+    assert "norma Fonace, základní" in pills[-1].toolTip()
 
 
 def test_recompute_with_pending_plan_in_list(qtbot: QtBot, settings: AppSettings) -> None:
@@ -358,7 +415,8 @@ def test_tree_marks_side_of_both_direction_item(qtbot: QtBot, settings: AppSetti
     assert page.evaluation().results[0].band == "bad"
     # šipka i u osy pavouka a ve štítku hlavičky
     assert page.chart.axes()[0].label == "Tempo ▼"
-    assert page.header._pill_widgets == []  # štítky dimenzí v hlavičce nejsou
+    # štítky dimenzí v hlavičce nejsou, jen jedno pásmo pacienta
+    assert len(page.header._pill_widgets) == 1
     assert page.chart.axes()[0].label.startswith("Tempo ▼")  # šipka zůstává v pavouku
 
 
@@ -645,12 +703,22 @@ def test_trend_view_for_patient_with_two_visits(qtbot: QtBot, settings: AppSetti
     dialog._set_date("2025-10-14")
     second = page.save_from(dialog)
     assert second is not None and page.view_trend_btn.isEnabled()
-    # přepínač je nad řadou vyšetření, takže při přepnutí neposkočí
-    column = page.view_bar.parentWidget().layout()
-    order = [column.indexOf(w) for w in (page.view_bar, page.trend_bar, page.visit_bar)]
-    assert order == sorted(order)
+    # podoba A: data vyšetření, Vývoj v čase a norma jsou jeden řádek
+    assert page.visit_bar.parentWidget() is page.view_bar
+    assert page.norm_btn.parentWidget() is page.view_bar and page.norm_row.isHidden()
+    assert page.norm_btn.text().startswith("Norma: ") and "kontrol" in page.norm_btn.text()
+    page.norm_btn.click()
+    assert not page.norm_row.isHidden() and page.norm_btn.text().endswith("▴")
+    page.norm_btn.click()
+    assert page.norm_row.isHidden()
     page.set_view("trend")
     assert page.view() == "trend" and not page.trend_panel.isHidden() and page.middle.isHidden()
+    # data zůstávají i ve Vývoji, žádné není vybrané; klik na datum otevře to vyšetření
+    assert not page.visit_bar.isHidden() and len(page.visit_buttons) == 2
+    assert all(b.property("role") != "primary" for b in page.visit_buttons)
+    page.visit_buttons[1].click()
+    assert page.view() == "visit" and page.visit_buttons[1].property("role") == "primary"
+    page.set_view("trend")
     assert page.bottom.isHidden() and not page.trend_bar.isHidden()
     timeline = page.timeline()
     assert timeline is not None and [v.date for v in timeline.visits] == [
@@ -659,7 +727,31 @@ def test_trend_view_for_patient_with_two_visits(qtbot: QtBot, settings: AppSetti
     ]
     shown = timeline.shown_rows()
     assert [r.dimension.key for r in shown] == ["voice", "pauses"]
-    assert len(page.trend_grid.charts) == 2
+    # podoba D: pavouk s překryvem, dlaždice dimenzí, graf a položky vybrané dimenze
+    assert not page.trend_top.isHidden() and not page.spider_card.isHidden()
+    assert page.tree_card.isHidden()  # položky vyšetření do Vývoje nepatří
+    assert page.map_card.isHidden() and page.table_card.isHidden()
+    assert page.trend_tiles.keys() == ["voice", "pauses"]
+    assert page.trend_dimension() == page.trend_tiles.current() != ""
+    assert len(page.trend_spider.overlays()) == 1
+    # graf dimenze a pod ním průběh každé její položky
+    assert len(page.trend_grid.charts) >= 2
+    assert "2025" in page.spider_legend.text()
+    page.trend_tiles.tile("voice").click()
+    assert page.trend_dimension() == "voice" and page.grid_title.text().startswith("Kvalita hlasu")
+    assert page.trend_grid.charts[0].series.title == "Kvalita hlasu"
+    assert page.trend_items.rowCount() >= 1
+    assert 2 <= len(page.trend_grid.charts) <= 1 + page.trend_items.rowCount()
+    assert page.trend_grid.charts[1].series.texts and len(page.trend_grid.headers) == 1
+    # vývoj po úlohách: tentýž přepínač jako u pavouka vyšetření
+    page.trend_group_switch.set_current("úloh")
+    assert page.spider_group() == "tasks" and page.trend_tiles.keys() != ["voice", "pauses"]
+    assert page.trend_tiles.keys() and page.trend_dimension() in page.trend_tiles.keys()
+    page.set_spider_group("dimensions")
+    assert page.trend_tiles.keys() == ["voice", "pauses"]
+    page.select_trend_dimension("voice")
+    assert page.trend_items.columnCount() == 4
+    assert page.trend_tiles.tile("voice").info.spark[0] is None
     assert page.trend_table.rowCount() == 2 and page.trend_table.columnCount() == 4
     headers = [page.trend_table.horizontalHeaderItem(c).text().lower() for c in range(4)]
     assert headers == ["dimenze", "14. 10. 2025", "14. 10. 2026", "změna za období"]
@@ -672,8 +764,6 @@ def test_trend_view_for_patient_with_two_visits(qtbot: QtBot, settings: AppSetti
     out = page.save_image(settings.work_root / "vyvoj.png")
     assert out is not None and out.is_file()
     # grafy jen pro zaškrtnuté dimenze; výchozí = hraniční nebo mimo normu naposledy
-    assert page.trend_selection() == [r.dimension.key for r in shown if r.abnormal]
-    assert len(page.trend_grid.charts) == len(page.trend_selection())
     # měřítko Hodnoty: položky v jednotkách feature po skupinách dimenzí, bez pásem
     assert page.trend_scale() == "sd" and not page.scale_sd_btn.isHidden()
     assert page.scale_note.isHidden()
@@ -703,27 +793,9 @@ def test_trend_view_for_patient_with_two_visits(qtbot: QtBot, settings: AppSetti
     page.form_changed.connect(forms.append)
     picks: list[tuple[str, object]] = []
     page.trend_selection_changed.connect(lambda k, v: picks.append((k, v)))
-    assert page.trend_form() == "charts" and page.effective_form() == "charts"
-    assert not page.map_card.isHidden() and not page.grid_card.isHidden()
-    assert page.table_card.isHidden() and page.spider_card.isHidden()
-    assert page.trend_map.rowCount() == 2 and page.trend_map.columnCount() == 6
-    assert page.trend_map.horizontalHeaderItem(0).text() == "graf"
-    assert page.trend_map.horizontalHeaderItem(2).text() == "průběh"
-    # zaškrtnutí všech řádků přidá grafy, výběr se hlásí ven a pamatuje
-    page.trend_map.set_all(True)
-    assert picks and picks[-1][0] == "dims" and len(picks[-1][1]) == 2
-    assert len(page.trend_grid.charts) == 2
-    page.trend_map.set_all(False)
-    assert len(page.trend_grid.charts) == 0 and "Zaškrtněte" in page.trend_grid.empty.text()
-    page.set_trend_selection(["voice"], None)
-    assert page.trend_selection() == ["voice"] and len(page.trend_grid.charts) == 1
-    assert page.form_spider_btn.isEnabled() and not page.trend_bar.isHidden()
-    page.set_form("spider")
-    assert forms == ["spider"] and not page.spider_card.isHidden() and page.map_card.isHidden()
-    assert not page.table_card.isHidden() and len(page.trend_spider.overlays()) == 1
-    assert "2025" in page.spider_legend.text()
-    page.set_form("charts")
-    assert not page.grid_card.isHidden() and page.spider_card.isHidden()
+    # přepínač podoby zmizel: v SD je pavouk i graf najednou
+    assert page.effective_form() == "charts" and page.form_spider_btn.isHidden()
+    assert not page.grid_card.isHidden() and not page.trend_bar.isHidden()
     out = page.save_image(settings.work_root / "grafy.png")
     assert out is not None and out.is_file()
     # přehled přepne kliknutím na sloupec na to vyšetření
@@ -732,15 +804,14 @@ def test_trend_view_for_patient_with_two_visits(qtbot: QtBot, settings: AppSetti
     page.set_view("trend")
     # v Hodnotách překryv není; přehled jde po položkách s vlastním výběrem
     page.set_scale("values")
-    page.set_form("spider")
-    assert page.effective_form() == "charts" and not page.form_spider_btn.isEnabled()
+    assert page.trend_top.isHidden() and not page.map_card.isHidden()
+    assert page.trend_items.isHidden()
     assert page.trend_map.horizontalHeaderItem(2).text() == "jedn."
     assert page.trend_selection() and ":" in page.trend_selection()[0]
     page.trend_map.set_all(False)
     assert picks[-1][0] == "items" and page.trend_grid.charts == []
     page.set_scale("sd")
-    assert page.trend_selection() == ["voice"]  # výběr dimenzí zůstal
-    page.set_form("charts")
+    assert not page.trend_top.isHidden() and page.map_card.isHidden()
     # výslovná volba „žádná norma“ platí jen pro vybraného pacienta (odchylka v katalogu)
     page.set_view("visit")
     norm_path = str(page.current_norm().path)
@@ -810,7 +881,7 @@ def test_trend_values_without_norm(qtbot: QtBot, settings: AppSettings) -> None:
     values = page.value_timeline()
     assert values is not None and values.enough and page.timeline() is None
     assert len(page.trend_grid.charts) == len(values.shown_rows()) >= 1
-    assert page.effective_form() == "charts" and not page.form_spider_btn.isEnabled()
+    assert page.trend_top.isHidden() and not page.map_card.isHidden()
     assert page.trend_map.rowCount() >= 2  # skupina dimenze + položka
     assert "Normy" in page.trend_note.text() and page.image_btn.isEnabled()
     out = page.save_image(settings.work_root / "bez-normy.png")

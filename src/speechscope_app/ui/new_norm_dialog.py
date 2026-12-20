@@ -889,7 +889,9 @@ class NewNormDialog(QDialog):
         self.policy.currentChanged.connect(lambda _v: self._fill_table())
         policy.addWidget(self.policy)
         policy.addStretch(1)
-        self.policy_row.setVisible(self._extend is not None)
+        # jen schovat: setVisible(True) bez rodiče by widget na okamžik ukázalo jako okno
+        if not (self._extend is not None):
+            self.policy_row.hide()
         layout.addWidget(self.policy_row)
         self.counts = QLabel("")
         self.counts.setObjectName("muted")
@@ -921,7 +923,9 @@ class NewNormDialog(QDialog):
         layout.addWidget(card(self.table), 1)
         self.extend_summary = QLabel("")
         self.extend_summary.setWordWrap(True)
-        self.extend_summary.setVisible(self._extend is not None)
+        # jen schovat: setVisible(True) bez rodiče by widget na okamžik ukázalo jako okno
+        if not (self._extend is not None):
+            self.extend_summary.hide()
         layout.addWidget(self.extend_summary)
         self.counts.setToolTip(
             tr(

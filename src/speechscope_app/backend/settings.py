@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import QSettings, QStandardPaths
 
@@ -283,6 +284,19 @@ class AppSettings:
         self._q.setValue("ui/trend_items", json.dumps(value) if value is not None else "")
 
     @property
+    def report_options(self) -> dict[str, Any]:
+        """Volby PDF zprávy z hodnocení (`backend.report.ReportOptions.to_dict`)."""
+        try:
+            data = json.loads(str(self._q.value("ui/report_options", "") or "{}"))
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @report_options.setter
+    def report_options(self, value: dict[str, Any]) -> None:
+        self._q.setValue("ui/report_options", json.dumps(value))
+
+    @property
     def norm_choice(self) -> str:
         """Norma na Pacientech: cesta ke složce normy, „none“ = žádná, prázdné = první."""
         return str(self._q.value("ui/norm", "") or "")
@@ -338,6 +352,10 @@ class AppSettings:
     def dimensions_file(self) -> Path:
         """Vlastní dimenze ze stránky Dimenze; bez souboru platí přibalené."""
         return app_data_dir() / "dimensions.yaml"
+
+    def task_axes_file(self) -> Path:
+        """Vlastní položky os pavouka podle úloh (ruční úprava); bez souboru přibalené."""
+        return app_data_dir() / "task_axes.yaml"
 
     def tasks_file(self) -> Path:
         """Vlastní úlohy uživatele (`backend/tasks.py`), vedle protokolů a norem."""

@@ -197,6 +197,11 @@ def set_pill(
     """Štítek přes buňku; text položky zůstává (logika, řazení, testy), jen není vidět."""
     item = QTableWidgetItem(text)
     item.setForeground(QColor(0, 0, 0, 0))
+    # průhledná barva nestačí: ve vybraném řádku styl kreslí text barvou výběru a první
+    # písmeno vykouklo zpoza štítku (20. 12. 2026); text buňky proto delegát nekreslí vůbec
+    item.setData(HIDDEN_TEXT_ROLE, True)
+    if not isinstance(table.itemDelegateForColumn(col), (_HiddenTextDelegate, PillDelegate)):
+        table.setItemDelegateForColumn(col, _HiddenTextDelegate(table))
     if tooltip:
         item.setToolTip(tooltip)
     table.setItem(row, col, item)
@@ -264,6 +269,18 @@ PILL_COLORS = {
     "accent": (theme.ACCENT_SOFT, "#1d4ed8"),
     "neutral": (theme.NEUTRAL_SOFT, "#4b5563"),
 }
+
+
+HIDDEN_TEXT_ROLE = Qt.ItemDataRole.UserRole + 77
+
+
+class _HiddenTextDelegate(QStyledItemDelegate):
+    """Buňka se štítkem přes sebe (`set_pill`): pozadí a výběr ano, text položky ne."""
+
+    def initStyleOption(self, option, index) -> None:  # noqa: ANN001, N802
+        super().initStyleOption(option, index)
+        if index.data(HIDDEN_TEXT_ROLE):
+            option.text = ""
 
 
 class PillDelegate(QStyledItemDelegate):

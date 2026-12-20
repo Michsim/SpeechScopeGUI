@@ -1,0 +1,39 @@
+# Klinické názvy feature pro stránku Dimenze (20. 12. 2026): sloupec → zkratka a krátký
+# popis, česky a anglicky; `unit` jen tam, kde ji z popisu knihovny nejde vyčíst. Feature, která tu není, dostane začátek popisu z knihovny.
+# Zkratky určuje uživatel (F0 SD, DPI, NSR, RSR…), neměnit bez domluvy.
+format: 1
+
+labels:
+  # fonace
+  acoustic.pitch.phonation.std: {label: F0 SD, text: kolísání výšky hlasu při fonaci, text_en: pitch variability in phonation}
+  acoustic.pitch.phonation.median_hz: {label: F0, text: výška hlasu při fonaci, text_en: pitch in phonation}
+  acoustic.quality.cpp.cpp: {label: CPP, text: "výraznost cepstrálního vrcholu, dyšnost", text_en: "cepstral peak prominence, breathiness"}
+  acoustic.quality.cpp.cpps: {label: CPPS, text: vyhlazená výraznost cepstrálního vrcholu, text_en: smoothed cepstral peak prominence}
+  acoustic.quality.perturbation.hnr: {label: HNR, text: poměr harmonické složky k šumu, text_en: harmonics-to-noise ratio}
+  acoustic.quality.perturbation.jitter: {label: Jitter, text: kolísání periody hlasu, text_en: cycle-to-cycle pitch perturbation}
+  acoustic.quality.perturbation.shimmer: {label: Shimmer, text: kolísání amplitudy hlasu, text_en: cycle-to-cycle amplitude perturbation}
+  acoustic.respiration.mpt.mpt: {label: MPT, text: maximální doba fonace, text_en: maximum phonation time}
+  # DDK
+  acoustic.ddk.rate: {label: DDK tempo, label_en: DDK rate, text: slabiky /pa-ta-ka/ za sekundu, text_en: /pa-ta-ka/ syllables per second}
+  acoustic.ddk.regularity: {label: DDK nepravidelnost, label_en: DDK irregularity, text: nepravidelnost rytmu slabik, text_en: irregularity of syllable rhythm}
+  acoustic.ddk.vot.median: {label: VOT, text: doba nástupu hlasu po explozi, text_en: voice onset time}
+  acoustic.ddk.vowel_length: {label: Délka vokálu, label_en: Vowel length, text: podíl vokálu ve slabice, text_en: share of the vowel in the syllable}
+  # čtení a spontánní řeč
+  acoustic.pitch.f0.std: {label: F0 SD, text: "melodie řeči, kolísání výšky hlasu", text_en: "speech melody, pitch variability"}
+  acoustic.intensity.stats.std: {label: Int SD, text: kolísání hlasitosti řeči, text_en: loudness variability}
+  acoustic.pauses.all.median: {label: DPI, unit: ms, text: "délka pauz, ticho i nádech", text_en: "pause duration, silence and breath"}
+  acoustic.pauses.silent.median: {label: Tiché pauzy, unit: ms, label_en: Silent pauses, text: délka tichých pauz, text_en: duration of silent pauses}
+  acoustic.pauses.breath.median: {label: Délka nádechu, unit: ms, label_en: Breath duration, text: délka nádechů, text_en: duration of breaths}
+  acoustic.pauses.breath.per_minute: {label: Nádechy za minutu, label_en: Breaths per minute, text: počet nádechů za minutu, text_en: number of breaths per minute}
+  acoustic.timing.speech_rate.articulation_rate: {label: NSR, text: artikulační tempo bez pauz, text_en: articulation rate without pauses}
+  acoustic.timing.speech_rate.speech_rate: {label: Tempo řeči, label_en: Speech rate, text: slabiky za celý čas včetně pauz, text_en: syllables per total time including pauses}
+  acoustic.respiration.rate: {label: RSR, text: dechová frekvence při řeči, text_en: rate of speech respiration}
+  acoustic.articulation.vowels.VSA: {label: VSA, text: plocha samohláskového prostoru, text_en: vowel space area}
+  acoustic.articulation.vowels.FRI: {label: FRI, text: index poměru formantů, text_en: formant ratio index}
+  # jazyk
+  linguistic.lexical.content_density: {label: Hustota obsahu, label_en: Content density, text: poměr plnovýznamových slov ke gramatickým, text_en: ratio of content words to function words}
+  linguistic.lexical.mattr: {label: MATTR, text: rozmanitost slovní zásoby, text_en: lexical diversity}
+  linguistic.lexical.ngrams: {label: N-gramy, label_en: N-grams, text: opakování frází, text_en: phrase repetition}
+  linguistic.syntactic.mlu: {label: MLU, text: průměrná délka výpovědi, text_en: mean length of utterance}
+  linguistic.syntactic.sdl: {label: SDL, text: vzdálenost řídícího a závislého slova, text_en: syntactic dependency length}
+  linguistic.syntactic.csr: {label: CSR, text: vedlejší a souřadné věty na výpověď, text_en: clauses per utterance}

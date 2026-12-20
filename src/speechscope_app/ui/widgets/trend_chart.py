@@ -336,7 +336,10 @@ class TrendGrid(QWidget):
                 chart = TrendChart()
                 chart.set_series(one)
                 layout.addWidget(chart)
-                self._grid.addWidget(card, row + i // COLUMNS, i % COLUMNS)
+                if len(series) == 1:  # jediný graf přes celou šířku (vývoj vybrané dimenze)
+                    self._grid.addWidget(card, row, 0, 1, COLUMNS)
+                else:
+                    self._grid.addWidget(card, row + i // COLUMNS, i % COLUMNS)
                 self.charts.append(chart)
                 self._cards.append(card)
             rows = (len(series) + COLUMNS - 1) // COLUMNS

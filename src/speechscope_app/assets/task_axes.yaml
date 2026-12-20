@@ -1,0 +1,76 @@
+# Položky os pavouka podle úloh (srovnání s normou, přepínač „podle úloh“).
+# Každá úloha má vlastní seznam feature, nezávislý na dimenzích řeči.
+# direction a log jako v dimensions.yaml. Spontánní řeč se v pavouku dělí na dvě
+# osy: akustika a jazyk (sloupce linguistic.*).
+# Výběr položek určil uživatel 20. 12. 2026 (klinický rozum, neměnit bez domluvy).
+format: 1
+
+tasks:
+  - task: phonation
+    items:
+      # MPT platí jen při pokynu držet hlas co nejdéle
+      - column: acoustic.respiration.mpt.mpt
+        direction: lower
+      - column: acoustic.pitch.phonation.std  # F0 SD, nestabilita výšky hlasu
+        direction: higher
+      - column: acoustic.quality.cpp.cpp
+        direction: lower
+
+  - task: ddk
+    items:
+      - column: acoustic.ddk.rate
+        direction: both
+      - column: acoustic.ddk.regularity  # nepravidelnost rytmu
+        direction: higher
+        log: true
+      - column: acoustic.ddk.vot.median
+        direction: higher
+
+  - task: reading
+    items:
+      - column: acoustic.pitch.f0.std
+        direction: lower
+      - column: acoustic.intensity.stats.std
+        direction: lower
+      - column: acoustic.pauses.all.median  # DPI, délka pauz (ticho i nádech)
+        direction: higher
+        log: true
+      - column: acoustic.timing.speech_rate.articulation_rate
+        direction: both
+      - column: acoustic.respiration.rate  # RSR, nádechy za minutu
+        direction: both
+      - column: acoustic.articulation.vowels.VSA
+        direction: lower
+      - column: acoustic.articulation.vowels.FRI
+        direction: lower
+
+  - task: spontaneous
+    items:
+      - column: acoustic.pitch.f0.std
+        direction: lower
+      - column: acoustic.intensity.stats.std
+        direction: lower
+      - column: acoustic.pauses.all.median
+        direction: higher
+        log: true
+      - column: acoustic.timing.speech_rate.articulation_rate
+        direction: both
+      - column: acoustic.respiration.rate
+        direction: both
+      - column: acoustic.articulation.vowels.VSA
+        direction: lower
+      - column: acoustic.articulation.vowels.FRI
+        direction: lower
+      # jazyk: stejné položky jako dimenze Jazyk · lexikon a Jazyk · syntax
+      - column: linguistic.lexical.content_density
+        direction: lower
+      - column: linguistic.lexical.mattr
+        direction: lower
+      - column: linguistic.lexical.ngrams
+        direction: higher
+      - column: linguistic.syntactic.mlu
+        direction: lower
+      - column: linguistic.syntactic.sdl
+        direction: lower
+      - column: linguistic.syntactic.csr
+        direction: lower

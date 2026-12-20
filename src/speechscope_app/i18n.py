@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import locale
+from collections.abc import Iterator
+from contextlib import contextmanager
 from importlib import resources
 
 SOURCE_LANGUAGE = "cs"
@@ -65,6 +67,22 @@ def activate(language: str | None) -> str:
 
 def language() -> str:
     return _current
+
+
+@contextmanager
+def using(language: str | None) -> Iterator[str]:
+    """Dočasně jiný jazyk (PDF zpráva anglicky z české aplikace); pak se vrátí původní.
+
+    Prázdné nebo stejné jako právě zapnuté nic nemění. Jen pro hlavní vlákno.
+    """
+    global _current, _table
+    saved = (_current, _table)
+    if language and language != _current:
+        activate(language)
+    try:
+        yield _current
+    finally:
+        _current, _table = saved
 
 
 def tr(text: str) -> str:

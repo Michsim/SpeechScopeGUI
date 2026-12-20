@@ -377,7 +377,8 @@ def test_home_runs_wizard_in_place(qtbot: QtBot, settings: AppSettings, tmp_path
     assert window.nav.currentRow() == PAGE_ASSESS
     assert builder is not None and not builder.next_btn.isEnabled()
     assert builder.mode() == "choose"
-    builder.mode_cards["single"].click()
+    assert set(builder.mode_cards) == {"new", "existing", "multi"}
+    builder.set_mode("single")  # formulář jednoho vyšetření průvodce už nenabízí, kód zůstal
     builder.subject.setText("P1")
     builder.set_folder("phonation", data)
     assert builder.rows["phonation"].count.text() == "1 ✓" and builder.next_btn.isEnabled()
@@ -637,9 +638,12 @@ def test_series_wizard_runs_visits_of_one_patient(
     qtbot.addWidget(window)
     dialog = window.make_assessment_build_dialog()
     qtbot.addWidget(dialog)
-    dialog.mode_cards["series"].click()
+    dialog.mode_cards["new"].click()
     series = dialog.series
     assert dialog.mode() == "series" and not dialog.next_btn.isEnabled()
+    # nový pacient: označení se píše, seznam pacientů se nenabízí, pruh s údaji není
+    assert dialog.kind() == "new" and series.kind() == "new"
+    assert series.subject.count() == 0 and series.patient_info.isHidden()
     series.subject.setCurrentText("P-017")
     series.sex.setCurrentIndex(series.sex.findData("m"))
     series.birth_year.setText("1962")
@@ -706,6 +710,19 @@ def test_series_wizard_runs_visits_of_one_patient(
     again.date.setDate(QDate(2026, 10, 15))
     assert again.widget.date_warning.isHidden()
     again.set_mode("series")
+    # existující pacient: výběr ze seznamu, údaje velkým písmem a z katalogu
+    again.set_kind("existing")
+    es = again.series
+    assert again.kind() == "existing" and es.subject.findText("P-017") >= 0
+    es.subject.setCurrentText("P-017")
+    assert not es.patient_info.isHidden() and "P-017" in es.patient_info.text()
+    assert "vyšetření: " in es.patient_info.text() and "narozen(a) 1962" in es.patient_info.text()
+    assert es.sex_code() == "m" and es.birth_year.text() == "1962"
+    es.subject.setCurrentText("nikdo")
+    assert "Vyberte pacienta ze seznamu." in es.problems()
+    es.subject.setCurrentText("P-017")
+    again.set_kind("new")
+    assert again.series.patient_info.isHidden() and again.series.subject.count() == 0
     # protokoly jako minule (z protocol.yaml běhů posledního vyšetření)
     s2 = again.series
     used = plan.tasks[0].proto().name

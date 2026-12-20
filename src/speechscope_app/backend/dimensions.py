@@ -26,7 +26,7 @@ pořadí pacienta mezi kontrolami.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -427,7 +427,7 @@ def evaluate(
     selections: dict[str, Selection] = {}
     needed = {t for d in dimensions for t in d.tasks}
     for task in sorted(values, key=tasks.task_order):
-        if tasks.base_task(task) in needed and task in norm.tasks:
+        if (task in needed or tasks.base_task(task) in needed) and task in norm.tasks:
             selections[task] = norm.select(task, age=age, sex=sex, window=window, same_sex=same_sex)
 
     results: list[DimensionResult] = []
@@ -498,31 +498,172 @@ def task_axis(task: str, column: str) -> tuple[str, str]:
     return f"task:{task}:acoustic", tr("{task} · akustika").format(task=label)
 
 
-def by_task(evaluation: Evaluation) -> Evaluation:
-    """Totéž vyhodnocení seskupené podle úloh místo dimenzí (19. 11. 2026).
+TaskItems = dict[str, list[Item]]  # úloha knihovny → položky její osy
 
-    Nic nového se nepočítá: položky dimenzí se rozdělí na osy podle úlohy, ze které se
-    měřily (`task_axis`), a skóre osy je jako u dimenze průměr z-skóre položek
-    standardizovaný rozdělením téhož průměru u vybraných kontrol. Položka, která je ve
-    dvou dimenzích, jde do osy jednou. Pořadí os je pořadí úloh, akustika před jazykem.
+
+def parse_task_items(data: dict[str, Any]) -> TaskItems:
+    if int(data.get("format", 1)) > DIMENSIONS_FORMAT:
+        raise ValueError("definice os podle úloh je z novější verze aplikace")
+    out: TaskItems = {}
+    for entry in data.get("tasks") or []:
+        task = str(entry["task"])
+        out[task] = [_parse_item({**i, "tasks": [task]}) for i in entry.get("items") or []]
+    return out
+
+
+def load_task_items(path: Path | None = None) -> TaskItems:
+    """Položky os pavouka podle úloh; bez cesty přibalené `assets/task_axes.yaml`."""
+    if path is None:
+        text = (resources.files("speechscope_app") / "assets" / "task_axes.yaml").read_text(
+            encoding="utf-8"
+        )
+    else:
+        text = path.read_text(encoding="utf-8")
+    return parse_task_items(yaml.safe_load(text) or {})
+
+
+def load_effective_task_items(path: Path | None) -> tuple[TaskItems, str]:
+    """Vlastní soubor v datech aplikace (ruční úprava), jinak přibalené; s chybou čtení."""
+    if path is not None and path.is_file():
+        try:
+            return load_task_items(path), ""
+        except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+            return load_task_items(), str(exc)
+    return load_task_items(), ""
+
+
+def task_items_from_dimensions(dimensions: list[Dimension]) -> TaskItems:
+    """Osy podle úloh odvozené z dimenzí: každá položka jde do os svých úloh, jednou.
+
+    Tak se osy skládaly do 20. 12. 2026; slouží jako záloha a testům."""
+    out: TaskItems = {}
+    for dim in dimensions:
+        for item in dim.items:
+            if not item.enabled:
+                continue
+            for task in item.tasks:
+                rows = out.setdefault(task, [])
+                if all(i.column != item.column for i in rows):
+                    rows.append(replace(item, tasks=(task,)))
+    return out
+
+
+def evaluate_tasks(
+    task_items: TaskItems,
+    rows_by_task: dict[str, pd.DataFrame],
+    norm: Norm,
+    *,
+    dimensions: list[Dimension] | None = None,
+    age: float | None = None,
+    sex: str = "",
+    window: int | None = DEFAULT_WINDOW,
+    same_sex: bool = False,
+    versions: dict[str, dict[str, str]] | None = None,
+) -> Evaluation:
+    """Skóre os pavouka podle úloh (od 20. 12. 2026 z vlastního seznamu feature úlohy).
+
+    Osa je úloha vyšetření (`task_axis`: spontánní řeč má dvě, akustiku a jazyk; vlastní
+    úloha bere položky své základní úlohy a má vlastní osu), skóre osy se počítá stejně
+    jako u dimenze. `dimensions` jen doplní položce štítek dimenze, ve které také je
+    (`ItemResult.group`), pro strom.
     """
-    groups: dict[str, tuple[str, list[ItemResult]]] = {}
-    order: dict[str, tuple[int, int]] = {}
-    seen: set[tuple[str, str]] = set()
+    axes: dict[str, Dimension] = {}
+    for task in sorted(rows_by_task, key=tasks.task_order):
+        for item in task_items.get(tasks.base_task(task), []):
+            if not item.enabled:
+                continue
+            key, name = task_axis(task, item.column)
+            axes.setdefault(key, Dimension(key, name, [])).items.append(
+                replace(item, tasks=(task,))
+            )
+    ordered = sorted(axes.values(), key=lambda d: int(d.key.endswith(":language")))
+    ordered.sort(key=lambda d: tasks.task_order(d.items[0].tasks[0]))
+    evaluation = evaluate(
+        ordered,
+        rows_by_task,
+        norm,
+        age=age,
+        sex=sex,
+        window=window,
+        same_sex=same_sex,
+        versions=versions,
+    )
+    labels: dict[tuple[str, str], str] = {}
+    for dim in dimensions or []:
+        for item in dim.items:
+            for task in item.tasks:
+                labels.setdefault((task, item.column), dim.display_name)
     for result in evaluation.results:
         for found in result.items:
-            if (found.task, found.item.column) in seen:
-                continue
-            seen.add((found.task, found.item.column))
-            key, name = task_axis(found.task, found.item.column)
-            groups.setdefault(key, (name, []))[1].append(found)
-            order[key] = (tasks.task_order(found.task), int(key.endswith(":language")))
-    results: list[DimensionResult] = []
-    for key in sorted(groups, key=lambda k: order[k]):
-        name, items = groups[key]
-        axis = Dimension(key, name, [i.item for i in items])
-        if any(i.score is not None for i in items):
-            results.append(_dimension_result(axis, items, _reference(items, evaluation.selections)))
-        else:
-            results.append(DimensionResult(axis, None, items, items[0].reason or tr("bez dat")))
-    return Evaluation(results, evaluation.selections)
+            found.group = labels.get((tasks.base_task(found.task), found.item.column), "")
+    return evaluation
+
+
+# --- osy podle úloh v editoru (stránka Dimenze, přepínač Úlohy) --------------------------------
+
+
+def task_items_to_dimensions(task_items: TaskItems) -> list[Dimension]:
+    """Osy podle úloh jako seznam „dimenzí“ pro editor: jedna na úlohu knihovny (i prázdná),
+    klíč = úloha, název = její popisek."""
+    order = sorted({*contract.TASKS, *task_items}, key=tasks.task_order)  # jako osy pavouka
+    return [
+        Dimension(
+            task,
+            tasks.label(task),
+            [
+                Item(i.column, (task,), i.direction, i.log, i.enabled)
+                for i in task_items.get(task, [])
+            ],
+        )
+        for task in order
+    ]
+
+
+def dimensions_to_task_items(dimensions: list[Dimension]) -> TaskItems:
+    return {
+        d.key: [Item(i.column, (d.key,), i.direction, i.log, i.enabled) for i in d.items]
+        for d in dimensions
+    }
+
+
+def dump_task_items(task_items: TaskItems) -> dict[str, Any]:
+    """Tvar souboru `task_axes.yaml`."""
+    out: list[dict[str, Any]] = []
+    for task, rows in task_items.items():
+        items = []
+        for i in rows:
+            item: dict[str, Any] = {"column": i.column, "direction": DIRECTION_NAMES[i.direction]}
+            if i.log:
+                item["log"] = True
+            if not i.enabled:
+                item["enabled"] = False
+            items.append(item)
+        out.append({"task": task, "items": items})
+    return {"format": DIMENSIONS_FORMAT, "tasks": out}
+
+
+def dumps_task_items(task_items: TaskItems) -> str:
+    header = (
+        "# Položky os pavouka podle úloh (SpeechScope, stránka Dimenze › Úlohy).\n"
+        "# direction: higher = vyšší je horší, lower = nižší je horší, both = obojí.\n"
+    )
+    return header + yaml.safe_dump(dump_task_items(task_items), allow_unicode=True, sort_keys=False)
+
+
+def save_task_items(path: Path, task_items: TaskItems) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_text(dumps_task_items(task_items), encoding="utf-8")
+    tmp.replace(path)
+
+
+def task_axis_names(task_items: TaskItems) -> list[str]:
+    """Názvy os pavouka podle úloh, které ze seznamu vzniknou (zapnuté položky)."""
+    names: list[str] = []
+    for task in sorted(task_items, key=tasks.task_order):
+        for item in task_items[task]:
+            if item.enabled:
+                name = task_axis(task, item.column)[1]
+                if name not in names:
+                    names.append(name)
+    return names

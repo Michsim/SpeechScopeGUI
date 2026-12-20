@@ -405,7 +405,9 @@ class TaskRowWidget(QFrame):
         self.remove = QPushButton("✕")
         self.remove.setFixedSize(30, 30)
         self.remove.setToolTip(tr("Odebrat vlastní úlohu z normy"))
-        self.remove.setVisible(removable)
+        # jen schovat: setVisible(True) bez rodiče by widget na okamžik ukázalo jako okno
+        if not (removable):
+            self.remove.hide()
         layout.addWidget(self.remove)
         if folder:
             self.details.hide()

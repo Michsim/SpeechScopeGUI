@@ -14,7 +14,7 @@ import math
 from typing import Any
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent, QPainter, QWheelEvent
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeyEvent, QPainter, QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -103,7 +103,9 @@ class NumberField(QFrame):
         layout.addWidget(self.edit, 1)
         self.unit = QLabel(unit)
         self.unit.setObjectName("number_unit")
-        self.unit.setVisible(bool(unit))
+        # jen schovat: setVisible(True) bez rodiče by widget na okamžik ukázalo jako okno
+        if not (bool(unit)):
+            self.unit.hide()
         layout.addWidget(self.unit)
         self.setFixedWidth(width + (self.unit.sizeHint().width() + 5 if unit else 0))
         self.setFixedHeight(max(30, self.edit.sizeHint().height() + 6))
@@ -290,6 +292,20 @@ class Segmented(QWidget):
             self.buttons.append(btn)
         self.group.idClicked.connect(lambda i: self.currentChanged.emit(self._choices[i]))
         self.set_current(current if current in self._choices else self._choices[0])
+
+    def _fit(self) -> None:
+        """Vybraná možnost je tučně a širší, než kolik tlačítko spočítalo běžným řezem;
+        šířka se proto bere z tučného písma, jinak se konec textu ořízl (20. 12. 2026)."""
+        for btn in self.buttons:
+            btn.ensurePolished()
+            font = QFont(btn.font())
+            font.setBold(True)
+            text = QFontMetrics(font).horizontalAdvance(btn.text())
+            btn.setMinimumWidth(text + 2 * 9 + 6)  # odsazení ze stylu a rámeček
+
+    def showEvent(self, event) -> None:  # noqa: ANN001, N802
+        super().showEvent(event)
+        self._fit()
 
     def current(self) -> Any:
         i = self.group.checkedId()

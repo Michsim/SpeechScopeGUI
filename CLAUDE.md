@@ -428,6 +428,20 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   1 a 2 SD byly příliš mírné a dimenze s různým počtem položek nesrovnatelné.
   Dimenze bez položky má `reason` a v pavouku není.
   `test_dimensions` hlídá, že každá položka existuje v katalogu falešky.
+  **Výchozí sada od 20. 12. 2026** (určil uživatel, klinický rozum, neměnit bez domluvy;
+  nahrazuje sadu popsanou níže): Fonace (klíč `voice`) = F0 SD z fonace
+  (`pitch.phonation.std`, vyšší = horší) a CPP z fonace; Respirace (`respiration`) = MPT
+  z fonace (nižší = horší; platí jen při pokynu „co nejdéle“, jinak položku vypnout) a RSR
+  ze spontánní řeči (`respiration.rate`, `both`); Artikulace = VSA a FRI ze spontánní řeči;
+  Diadochokineze (`ddk`) = DDK tempo (`both`) a nepravidelnost (log); Timing (`timing`) = DPI
+  = medián všech pauz ze spontánní řeči (log) a NSR = artikulační tempo ze čtení (`both`);
+  Prozódie = F0 SD a SD intenzity jen ze čtení; Jazyk · lexikon (`lexicon`) = hustota
+  obsahových slov, MATTR, n-gramy; Jazyk · syntax (`syntax`) = MLU, SDL, CSR. Pořadí os:
+  voice, respiration, articulation, ddk, timing, prosody, lexicon, syntax. HNR, VOT, položky
+  nádechů a položky ze druhé úlohy vypadly. Norma `czech-controls` z 28. 10. nemá F0 SD
+  z fonace, MPT ani RSR (feature z listopadu): do přepočtu normy stojí Fonace jen na CPP
+  a Respirace v pavouku není. Testy stránky Pacienti mají vlastní pevnou sadu
+  `tests/dimensions_test.yaml` (fixture `fixed_dimensions`), na přibalené nezávisí.
   Výběr položek určuje uživatel sám v YAML (klinický rozum, neměnit bez
   domluvy; naposledy upravil 29. 10. 2026, pořadí voice,
   articulation, tempo, pauses, prosody, breathing, language): Kvalita hlasu
@@ -453,6 +467,37 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   (`_fill_grouped`, `shown_evaluation()`; nadpisy, záhlaví „úloha / položka · dimenze“, u položky štítek
   dimenze z `ItemResult.group`); štítek pacienta, hlavička, Vývoj v čase a strom bez normy zůstávají po
   dimenzích (`evaluation()`).
+- **Úlohy mají vlastní seznam feature** (20. 12. 2026, určil uživatel, neměnit bez domluvy;
+  nahrazuje skládání os z položek dimenzí popsané výše): `assets/task_axes.yaml` (úloha knihovny →
+  položky se směrem a log), `dimensions.load_task_items`, vlastní soubor `settings.task_axes_file()`
+  (`task_axes.yaml` v datech aplikace) přes
+  `load_effective_task_items` → `AssessmentPage.set_task_items`. Fonace = MPT, F0 SD z fonace, CPP;
+  DDK = tempo, nepravidelnost (log), VOT medián; čtení a spontánní řeč stejně = F0 SD, SD intenzity,
+  DPI (medián všech pauz, log), artikulační tempo, RSR, VSA, FRI; spontánní řeč navíc jazyk = položky
+  dimenzí Jazyk · lexikon a Jazyk · syntax. `dimensions.evaluate_tasks(task_items, rows, norm,
+  dimensions=…)` složí osy jen pro úlohy vyšetření (`task_axis`, vlastní úloha bere položky svého
+  `base` a má vlastní osu) a spočítá je přes `evaluate`; `ItemResult.group` = dimenze, ve které
+  položka také je (jinak prázdné). `by_task` zrušeno, `task_items_from_dimensions` dává dřívější
+  odvození (záloha a testy). Stránka drží výsledek k právě ukázanému vyhodnocení
+  (`_task_evaluation`), počítá se až při přepnutí na úlohy.
+  **Editor**: stránka Dimenze má v hlavičce přepínač Dimenze řeči · Úlohy (`mode_switch`,
+  `set_mode(DIMENSIONS | TASKS)`, `mode()`); tatáž stránka drží dvě sady (`_stores`: uložené,
+  rozpracované, soubor, výběr, chyba), rozpracované úpravy obou přežijí přepnutí. Úlohy jsou
+  v editoru jako „dimenze“ s klíčem úlohy (`task_items_to_dimensions`, `dimensions_to_task_items`):
+  bez názvu, vypínače, mazání, nové osy, pořadí a sloupce „z úloh“ (`_apply_mode`, `reorderable`),
+  Přidat feature… nabízí jen feature té úlohy (`FeaturePickerDialog(task=…)`, „už v dimenzi“ =
+  dimenze řeči, kde feature také je) a každou jen jednou; uložení `save_task_items` a signál
+  `tasks_saved` → `AssessmentPage.set_task_items`; import, export a Obnovit výchozí platí pro
+  právě zobrazenou sadu. `set_task_source` z hlavního okna.
+  **Klinické názvy feature** (20. 12. 2026, varianta A, rozhodnuto: tabulka v GUI, ne v knihovně):
+  `assets/feature_labels.yaml` (sloupec → `label`, `text`, anglicky `label_en`, `text_en`, případně
+  `unit`), `backend/feature_labels.py` (`label_for` v jazyce GUI, `fallback` = začátek popisu
+  z knihovny pro sloupec bez zápisu). Buňka feature na stránce Dimenze má vždy stejnou podobu:
+  nahoře tučně název (F0 SD, DPI, NSR, RSR…), jednotka a drobně technické jméno bez domény, pod tím
+  šedě jedna věta, co to měří; šedý rámeček se jménem feature zmizel. Výběr feature ukazuje název
+  před technickým jménem. Zkratky určuje uživatel. Strom dimenzí na Pacientech, Hodnoty a Porovnání
+  berou názvy dál z popisu knihovny (zatím nesjednoceno). `test_dimensions` hlídá, že každá
+  přibalená položka dimenzí i úloh název má.
 - **Stránka Dimenze** (1. 11. 2026, mockup https://claude.ai/artifact/XZFXixJuPiT6wmPctQTLV9,
   `docs/mockups/dimenze/` mimo git; `ui/pages/dimensions.py`, `DimensionsPage`, `PAGE_DIMENSIONS` dole mezi
   Normami a Prostředím, ikona pavouka `_dimensions`, Ctrl+7, Prostředí Ctrl+8): vlevo dimenze v pořadí os pavouka
@@ -917,6 +962,117 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   `dimensions.yaml`). Testy `tests/test_tasks.py`, průvodce v `test_norms_page`,
   dialog a strom v `test_assessment`; `conftest` registr před každým testem maže.
 
+## Detail pacienta, podoba A (20. 12. 2026)
+- Mockup https://claude.ai/artifact/CTvi3L22uFugaW2xNUvt1Z (snímky `docs/mockups/pacient-a/` mimo git; varianta B
+  se záložkami a nálezy zamítnuta). Platí místo popisu rozvržení detailu výše (hlavička s pěti tlačítky, řada
+  vyšetření pod přepínačem, norma na vlastním řádku, pavouk nad stromem, karty Nahrávky a O normě).
+- V detailu se nadpis stránky schová (`title_bar`), jméno je jen v hlavičce (`crumb` skrytý); vlastní lišta
+  nad hlavičkou zmizela: „‹ Pacienti“ je v hlavičce před jménem (`StatusHeader.top`), „i z n“ a ‹ › za ⋯. Hlavička
+  `StatusHeader(subtitle_below=True, pills_inline=True)`: za jménem štítek nejhoršího pásma (a varování o jiném
+  protokolu; zelený štítek „podle normy X“ zmizel), vidět jen modré Zpráva PDF… a Nové vyšetření… (`visit_btn`),
+  zbytek v nabídce ⋯ (`more_btn`, `more_menu`): Upravit…, Přepočítat…, Uložit obrázek…, Smazat…. `edit_btn`,
+  `recompute_btn`, `image_btn`, `delete_btn` zůstávají jako skrytá tlačítka nesoucí stav, nabídka je opisuje
+  při otevření (`_sync_more_menu`, důvod nedostupnosti z tooltipu).
+- Jeden řádek `view_bar`: data vyšetření (`visit_bar` uvnitř), čára, Vývoj v čase, vpravo norma jedním řádkem
+  `norm_btn` („Norma: název · ± 5 let · jen muži · 20 kontrol · okno rozšířeno ▾“, `_update_norm_summary`,
+  výčet kontrol po úlohách v tooltipu); klik rozbalí kartu `norm_row` s výběrem normy, okna a pohlaví
+  (`_toggle_norm`). Data zůstávají vidět i ve Vývoji (žádné vybrané), klik na datum otevře to vyšetření;
+  `view_visit_btn` je skrytý.
+- Pavouk a strom vedle sebe od `SIDE_MIN` = 1000 px šířky obsahu (`_fit_middle`, `middle_layout` je `QBoxLayout`,
+  poměr 2 : 3, karta pavouka `SIDE_CHART_HEIGHT`), užší okno pod sebou jako dřív. Vedle pavouka strom schová
+  sloupce úloha a percentil (úloha je v tooltipu položky). Nadpis karty je jen „Odchylka od normy“, vysvětlení
+  pavouka a stromu v tooltipech nadpisů (`chart_hint`, `tree_hint` skryté; bez normy `tree_hint` vidět), legenda
+  pásem pod pavoukem, `ScaleLegend` jen do PNG; „V grafu není“ vyjmenuje jen názvy, důvody v tooltipu a ve stromu.
+- Položky stromu mají klinické názvy z `feature_labels` (`_report_label`: F0 SD, DPI…), popis knihovny v tooltipu.
+- Nahrávky a O normě jsou sbalené řádky se souhrnem (`rec_toggle` „Nahrávky vyšetření · nahrávek: n · kvalita
+  v pořádku“, `about_toggle`, `_update_folds`), rozbalený oddíl jde přes celou šířku; upozornění „ne diagnóza“
+  je pod nimi vždy.
+
+- **Dlaždice dimenzí, podoba D** (20. 12. 2026 večer, týž mockup, artboard „D · dlaždice dimenzí“; snímky
+  `docs/mockups/pacient-d/` mimo git; zatím jen záložka Vyšetření, Vývoj v čase beze změny): vedle pavouka je
+  sloupec `right_col` = `tiles` (`widgets/dimension_tiles.py`, `DimensionTiles`/`DimensionTile`/`TileInfo`:
+  název, velké SD, slovo pásma, malá `DeviationAxis`; dimenze bez skóre „bez dat“ s důvodem v tooltipu; 4 v řadě,
+  pod `TILE_MIN` na dlaždici 2) a pod nimi karta stromu jen s vybranou dimenzí, rozbalenou (`select_dimension`,
+  `selected_dimension`, výchozí = největší odchylka, `_fill_tiles`, `_apply_tiles` skrývá ostatní řádky stromu
+  a dá kartě název dimenze). Tlačítko **všechny položky** (`all_items_btn`, `set_all_items`, `all_items`) ukáže
+  dosavadní strom všech dimenzí s rozbalit · sbalit vše, žádná dlaždice pak není vybraná; klik na dlaždici ho
+  vypne. Štítek pásma za názvem dimenze ve stromu zmizel (ořezával se, slovo je na dlaždici). Bez normy dlaždice
+  nejsou, zůstává strom hodnot. Po úlohách jsou dlaždice osy úloh.
+
+- **Položky přes celou šířku, podoba E1** (20. 12. 2026 večer, týž mockup, artboard E1; snímky
+  `docs/mockups/pacient-e1/` mimo git; mění rozvržení podoby D výše): pavouk a dlaždice jsou vedle sebe 1 : 1
+  (dlaždice pak po dvou), karta položek (`tree_card`) je pod nimi přes celou šířku. Vybraná dimenze neukazuje strom,
+  ale `item_rows` (`dimension_tiles.ItemRows`/`ItemRow`/`ItemRowInfo`, plní `_item_row_infos`): první řádek zkratka
+  barvou pásma a šedě význam z `feature_labels` (jinak popis knihovny) · „horší je vyšší / nižší / obojí“ · úloha
+  (po úlohách dimenze), druhý řádek hodnota, „norma x ± sd · n. percentil“, osa a SD velkým písmem; dvojklik otevře
+  detail nahrávky úlohy. Strom (`tree`) je vidět jen u „všechny položky“ a bez normy, sloupce úloha a percentil
+  se už neschovávají.
+
+- **Vývoj v čase v podobě D** (20. 12. 2026 večer, artboard „D · Vývoj v čase“; snímky `docs/mockups/pacient-e1/`
+  mimo git; nahrazuje podoby Pavouk · Grafy popsané výše): v měřítku SD proti normě je nahoře `trend_top` =
+  pavouk s překryvem vyšetření (`spider_card`, legenda pod ním; u víc než tří vyšetření jen první a poslední)
+  vedle dlaždic `trend_tiles` (poslední SD a pásmo, průběh `TileSpark`, změna za období `_change_text` „▲ horší
+  o 1,3 SD“), pod tím karta vybrané dimenze (`grid_card`: nadpis „dimenze · změna od data“, jeden graf přes celou
+  šířku v `trend_grid`, tabulka `trend_items` položka × vyšetření s hodnotou a SD v závorce a změnou);
+  `select_trend_dimension`, `trend_dimension`, výchozí největší odchylka naposledy, `_fill_trend_tiles`,
+  `_fill_trend_detail` z `_trend_ctx`. Přepínač Podoba je skrytý (`effective_form()` vždy „charts“, `set_form` nic
+  nemění na vzhledu), `map_card` a `table_card` jsou v SD skryté (plní se dál). Měřítko Hodnoty a vývoj bez normy
+  zůstávají v dosavadní podobě (přehled položek s výběrem a jejich grafy). Položka v řádku vyšetření už nemá
+  percentil (uživatel: nemá vypovídací hodnotu), zůstává ve stromu „všechny položky“.
+
+- **Vývoj po úlohách a průběh položek** (20. 12. 2026 večer): karta pavouka ve Vývoji má tentýž přepínač
+  „podle dimenzí řeči · úloh“ (`trend_group_switch`, sdílí `set_spider_group` s pavoukem vyšetření); po úlohách
+  se časová osa skládá z `evaluate_tasks` každého vyšetření (`_trend_task_evaluation`, cache `_trend_task_cache`
+  podle id hodnocení a vyhodnocení po dimenzích). Pod grafem vybrané dimenze nebo úlohy je skupina „Položky“:
+  graf každé položky zvlášť v SD proti normě s hodnotou v jednotkách u bodu („1,43 (+2,8)“), položka bez jediné
+  hodnoty graf nemá; tabulka `trend_items` je skrytá (jen data).
+
+## Průvodce Hodnocení pacienta: nový · existující · víc pacientů (20. 12. 2026)
+- Mockup https://claude.ai/artifact/CTvi3L22uFugaW2xNUvt1Z (artboardy G1 až G3; snímky `docs/mockups/pruvodce-pacient/`
+  mimo git). Nahrazuje volbu Jedno vyšetření · Vývoj v čase · Víc pacientů popsanou v „Typy hodnocení“: uživatel
+  volí, koho hodnotí, vývoj v čase se u pacienta ukáže sám od dvou vyšetření s datem.
+- `AssessmentBuildWidget`: karty a přepínač `mode_switch` mají klíče `NEW`, `EXISTING` (z `assessment_series`) a
+  `MULTI` (`KIND_LABELS`, `mode_cards`, `set_kind`, `kind()`); nový i existující pacient jedou přes mřížku
+  `SERIES` (`set_mode(SERIES, kind=…)`, `mode()` je dál „series“, plán i karta v historii se nemění). Formulář
+  `SINGLE` v kódu zůstal (`set_mode("single")`, testy), průvodce ho už nenabízí. `prefill` (Nové vyšetření…,
+  Další vyšetření) otevře Existujícího pacienta.
+- `SeriesEditor.set_kind`: **nový** = označení se píše, seznam pacientů se nenabízí (štítek „z katalogu“ varuje,
+  když označení už existuje); **existující** = seznam pacientů z katalogu, pod řádkem výrazný pruh `patient_info`
+  (označení velkým písmem, pohlaví, rok narození, počet vyšetření, poslední datum), pohlaví a rok narození se
+  při výběru přepíšou údaji z katalogu, neznámé označení brání Spustit (`known_patient`, `problems`). Výběr
+  pohlaví zůstal rozbalovací seznam (uživatel ho měnit nechtěl).
+
+## PDF zpráva z hodnocení (20. 12. 2026)
+- Mockup https://claude.ai/artifact/8tsahpopFEQ3pfJvZnmjnC (`docs/mockups/pdf-zprava/` mimo git).
+  Rozhodnuto: výchozí **podrobná** (druhá strana), shrnutí strojovou větou z pásem, **závěr klinika
+  ve zprávě není**, pacient jen označením z aplikace (nebo bez označení), bez normy zpráva jen
+  s hodnotami položek, v hlavičce jen text pracoviště (bez loga), upozornění „výsledek není
+  diagnóza“ je v zápatí každé strany vždy (bez volby).
+- Pacienti › hlavička › **Zpráva PDF…** (`report_btn`, `report_dialog`): `ui/report_dialog.py`
+  `ReportDialog` (podle dimenzí řeči · úloh, podoba Podrobná · Stručná, všechny položky i v normě, vývoj v čase od dvou
+  vyšetření s datem a jen s normou, pacient označením · bez, jazyk
+  zprávy, pracoviště, vyšetřil), volby `backend.report.ReportOptions` se pamatují
+  (`AppSettings.report_options`, `report_options_changed`), pak dialog souboru (výchozí složka
+  výsledků, `zprava-<pacient>-<datum>.pdf`), `save_report(path, options)` a hotové PDF se otevře.
+- Zpráva **nic nepočítá**: `AssessmentPage.build_report` bere `_evaluation` vybraného vyšetření,
+  nahrávky a `build_timeline`; řádky a věty skládá `backend/report.py` (`Report`, `dimension_rows`,
+  `summary_parts`, `item_groups`, `value_groups` bez normy, `recording_rows`, `trend_table` =
+  posledních `MAX_TREND_VISITS` vyšetření). **Zpráva podle dimenzí řeči · úloh** je volba v dialogu
+  (`ReportOptions.group`, předvolí se podle přepínače pavouka na stránce, stránku nepřepíná):
+  po úlohách bere `_report_task_evaluation` (`evaluate_tasks`, sdílí cache s `shown_evaluation`),
+  `Report.by_tasks`, u položky je pak místo úlohy její dimenze; bez normy a ve vývoji v čase
+  vždy po dimenzích. Názvy položek jsou klinické zkratky z `feature_labels`, jinak popis knihovny.
+- Kreslení `ui/report_pdf.py` `write_pdf`: QPainter do QPdfWriter, 72 dpi (jednotka bod), A4,
+  Segoe UI; šířky písma měřit přes `metrics()` proti zařízení PDF, jinak je Qt měří pro obrazovku.
+  Pavouk, osa odchylky i grafy vývoje se kreslí znovu v tiskové podobě, widgety se netisknou.
+  Tabulky tečou přes strany (`ensure`), počet stran dá první průchod naprázdno. Strany: 1 pavouk
+  (od tří dimenzí), shrnutí, tabulka dimenzí, norma a kvalita; 2 položky dimenzí mimo normu
+  a hraničních, nahrávky, metoda, upozornění k výpočtu; 3 volitelně vývoj v čase.
+- Jazyk zprávy nezávisí na jazyce aplikace: `i18n.using(jazyk)` dočasně přepne `tr`, čísla
+  a data formátuje `backend/report.py` podle něj (česky čárka a „14. 10. 2026“, jinak tečka a ISO).
+  Důvody chybějících dimenzí z uloženého vyhodnocení zůstávají v jazyce aplikace.
+- Testy `tests/test_report.py`. Nezavedeno: zpráva pro víc pacientů najednou, logo, vývoj bez normy.
+
 ## Údaje nahrávek k hotovému běhu (1. 11. 2026, varianta A)
 - Výsledky › Hodnoty › **Údaje nahrávek…** (`ResultsPage.meta_btn`, `edit_metadata`; ne u běžícího běhu
   ani bez tabulky) otevře `ui/run_meta_dialog.py` `RunMetaDialog`: `MetaTable` jako v kroku 1 Analýzy
@@ -1345,7 +1501,8 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   `docs/mockups/tabulky/` mimo git): každá tabulka a strom jde přes `widgets/clean_table.py`
   (`style_table`, `style_tree`, `card`, `set_text(bold/muted/right)`, `set_pill` = štítek přes
   buňku s neviditelným textem položky, `fit_widget_column`, `fit_height`, `right_header`,
-  `style_group_item`): záhlaví velkými písmeny, bez mřížky a střídání řádků, čára mezi řádky,
+  `style_group_item`; `set_pill` dává sloupci `_HiddenTextDelegate`, text položky pod štítkem se nekreslí,
+  ve vybraném řádku jinak první písmeno vykouklo): záhlaví velkými písmeny, bez mřížky a střídání řádků, čára mezi řádky,
   řádek 40 px (44 tam, kde je v buňce pole), hlavní sloupec tučně, vedlejší šedě, stavy
   štítkem. Dávky rozpracované normy i hodnocení sdílejí `norms.make_plan_table` /
   `fill_plan_table`. Vlastní styl ve stejné podobě mají jen Hodnoty, `MetaTable`, strom

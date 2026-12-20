@@ -79,7 +79,7 @@ from ..backend.norms import (
 from ..backend.protocol import Protocol
 from ..i18n import N_, tr
 from . import theme
-from .assessment_series import SeriesEditor, SeriesPatient
+from .assessment_series import EXISTING, NEW, SeriesEditor, SeriesPatient
 from .new_norm_dialog import SEX_CHOICES, TaskRow, _scrolled, format_duration
 from .widgets.clean_table import card, set_text, style_table
 from .widgets.inputs import Segmented
@@ -175,6 +175,12 @@ class NewAssessmentChoiceDialog(QDialog):
 CHOOSE, SINGLE, SERIES, MULTI = "choose", "single", "series", "multi"
 NO_NORM = "none"  # volba „žádná norma“ (stejný klíč jako na stránce Pacienti)
 MODE_LABELS = {SINGLE: N_("Jedno vyšetření"), SERIES: N_("Vývoj v čase"), MULTI: N_("Víc pacientů")}
+# volby průvodce od 20. 12. 2026: koho hodnotíme; nový i existující pacient jedou přes SERIES
+KIND_LABELS = {
+    NEW: N_("Nový pacient"),
+    EXISTING: N_("Existující pacient"),
+    MULTI: N_("Víc pacientů"),
+}
 
 
 def _visit_text(visit: str) -> str:
@@ -231,6 +237,7 @@ class AssessmentBuildWidget(QWidget):
         self._norm_missing: dict[str, str] = {}
         self._norm_cache: dict[str, tuple[dict[str, Protocol], dict[str, str]]] = {}
         self._mode = CHOOSE
+        self._kind = NEW
         self._rate = rate_lookup
         self._people: dict[Path, PersonRow] = {}  # nahrávka → pacient, datum… z manifestu
         self._overrides: dict[Path, dict[str, str]] = {}  # ruční opravy v kroku 2
@@ -265,10 +272,10 @@ class AssessmentBuildWidget(QWidget):
         steps.addStretch(1)
         # Typ hodnocení (1. 11. 2026, mockup https://claude.ai/artifact/MDbiZZGRgG5Wnyzk4GPVfv):
         # na začátku tři karty, pak přepínač tady nahoře.
-        self.mode_switch = Segmented([tr(MODE_LABELS[m]) for m in (SINGLE, SERIES, MULTI)])
+        self.mode_switch = Segmented([tr(KIND_LABELS[k]) for k in (NEW, EXISTING, MULTI)])
         self.mode_switch.currentChanged.connect(
-            lambda label: self.set_mode(
-                next(m for m in (SINGLE, SERIES, MULTI) if tr(MODE_LABELS[m]) == label)
+            lambda label: self.set_kind(
+                next(k for k in (NEW, EXISTING, MULTI) if tr(KIND_LABELS[k]) == label)
             )
         )
         steps.addWidget(self.mode_switch)
@@ -591,27 +598,30 @@ class AssessmentBuildWidget(QWidget):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
-        question = QLabel(tr("Co chcete hodnotit?"))
+        question = QLabel(tr("Koho budete hodnotit?"))
         question.setObjectName("muted")
         layout.addWidget(question)
         row = QHBoxLayout()
         row.setSpacing(14)
         self.mode_cards: dict[str, QPushButton] = {}
         texts = {
-            SINGLE: tr("Jeden pacient, jedno datum. Složka s nahrávkami pro každou úlohu."),
-            SERIES: tr(
-                "Jeden pacient, víc vyšetření. Pro každé datum složky po úlohách; věk se "
-                "dopočítá z roku narození."
+            NEW: tr(
+                "Pacient, kterého v aplikaci ještě nemáte. Označení, pohlaví a rok narození; "
+                "jedno i víc vyšetření."
+            ),
+            EXISTING: tr(
+                "Další vyšetření pacienta, který už v aplikaci je. Vyberete ho ze seznamu, "
+                "údaje a protokoly se předvyplní."
             ),
             MULTI: tr("Studie nebo skupina najednou. Složka s manifestem (pacient, datum, úloha)."),
         }
-        for mode in (SINGLE, SERIES, MULTI):
+        for mode in (NEW, EXISTING, MULTI):
             box = QFrame()
             box.setObjectName("card")
             box_layout = QVBoxLayout(box)
             box_layout.setContentsMargins(16, 14, 16, 14)
             box_layout.setSpacing(8)
-            title = QLabel(tr(MODE_LABELS[mode]))
+            title = QLabel(tr(KIND_LABELS[mode]))
             title.setObjectName("card_title")
             box_layout.addWidget(title)
             text = QLabel(texts[mode])
@@ -620,7 +630,7 @@ class AssessmentBuildWidget(QWidget):
             box_layout.addWidget(text, 1)
             btn = QPushButton(tr("Začít"))
             theme.set_role(btn, "primary")
-            btn.clicked.connect(lambda _c=False, m=mode: self.set_mode(m))
+            btn.clicked.connect(lambda _c=False, k=mode: self.set_kind(k))
             box_layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignLeft)
             row.addWidget(box, 1)
             self.mode_cards[mode] = btn
@@ -631,14 +641,28 @@ class AssessmentBuildWidget(QWidget):
     def mode(self) -> str:
         return self._mode
 
-    def set_mode(self, mode: str) -> None:
-        """Typ hodnocení: volba (karty), jedno vyšetření, vývoj v čase, víc pacientů."""
+    def kind(self) -> str:
+        """Volba průvodce: nový pacient, existující pacient, nebo víc pacientů."""
+        return MULTI if self._mode == MULTI else self._kind
+
+    def set_kind(self, kind: str) -> None:
+        if kind == MULTI:
+            self.set_mode(MULTI)
+        elif kind in (NEW, EXISTING):
+            self.set_mode(SERIES, kind=kind)
+
+    def set_mode(self, mode: str, *, kind: str | None = None) -> None:
+        """Typ hodnocení: volba (karty), nový nebo existující pacient (`SERIES` s `kind`),
+        víc pacientů; `SINGLE` (formulář jednoho vyšetření) už průvodce nenabízí."""
         self._mode = mode
+        if mode == SERIES:
+            self._kind = kind or self._kind
+            self.series.set_kind(self._kind)
         choosing = mode == CHOOSE
-        self.mode_switch.setVisible(not choosing)
-        if not choosing:
+        self.mode_switch.setVisible(not choosing and mode != SINGLE)
+        if mode in (SERIES, MULTI):
             self.mode_switch.blockSignals(True)
-            self.mode_switch.set_current(tr(MODE_LABELS[mode]))
+            self.mode_switch.set_current(tr(KIND_LABELS[self.kind()]))
             self.mode_switch.blockSignals(False)
         for widget in (*self.step_pills, self._step_arrow):
             widget.setVisible(mode == MULTI)
@@ -786,7 +810,7 @@ class AssessmentBuildWidget(QWidget):
     def prefill(self, subject: str, age: float | None, sex: str) -> None:
         """Další vyšetření téhož pacienta: Vývoj v čase s pacientem (1. 11. 2026); pole
         jednoho vyšetření se vyplní taky, kdyby uživatel typ přepnul."""
-        self.set_mode(SERIES)
+        self.set_mode(SERIES, kind=EXISTING)
         self.series.set_patient(subject, age, sex)
         self.subject.setText(subject)
         self.age.setText("" if age is None else f"{age:g}")
