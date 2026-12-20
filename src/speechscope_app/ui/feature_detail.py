@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import contract
+from ..backend import clinical
 from ..backend.library import FeatureInfo
 from ..i18n import tr
 from .widgets.clean_table import card, style_table
@@ -55,7 +56,7 @@ class FeatureDetailDialog(QDialog):
     def __init__(self, info: FeatureInfo, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.info = info
-        short = info.name.rsplit(".", 1)[-1]
+        short = clinical.feature_name(info.name, info.description)
         self.setWindowTitle(tr("Sloupce feature {name}").format(name=short))
         self.resize(720, 520)
         layout = QVBoxLayout(self)
@@ -114,9 +115,12 @@ class FeatureDetailDialog(QDialog):
             if short == info.name and not text:  # lingvistika: jediný sloupec = feature
                 text, unit = split_unit(info.description)
                 short = info.name.rsplit(".", 1)[-1]
-            for col, value in enumerate((short, unit, text)):
+            full = f"{info.name}.{short}"
+            column = full if full in info.columns else info.name
+            shown = clinical.column_name(column, short, text)
+            for col, value in enumerate((shown, unit, text)):
                 item = QTableWidgetItem(value)
-                item.setToolTip(f"{info.name}.{short}" if col == 0 else value)
+                item.setToolTip(clinical.code(column) if col == 0 else value)
                 self.table.setItem(row, col, item)
 
     def _filter(self, text: str) -> None:

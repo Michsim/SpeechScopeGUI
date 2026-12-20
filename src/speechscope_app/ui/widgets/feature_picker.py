@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import contract
+from ...backend import clinical
 from ...backend.library import FeatureInfo
 from ...i18n import tr
 from .. import theme
@@ -57,8 +58,9 @@ def group_short(group: str) -> str:
     return group_label(group).split(" · ", 1)[-1]
 
 
-def feature_short(name: str) -> str:
-    return name.rsplit(".", 1)[-1]
+def feature_short(name: str, description: str = "") -> str:
+    """Jméno feature na dlaždici; ve Free klinický název (`clinical.feature_name`)."""
+    return clinical.feature_name(name, description)
 
 
 DESC_LIMIT = 150  # znaků popisu na dlaždici; zbytek je v tooltipu a v okně sloupců
@@ -98,7 +100,7 @@ class FeatureCard(QFrame):
         layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(2)
         head = QHBoxLayout()
-        self.check = QCheckBox(feature_short(info.name))
+        self.check = QCheckBox(feature_short(info.name, info.description))
         font = self.check.font()
         font.setBold(True)
         self.check.setFont(font)
@@ -159,6 +161,7 @@ class FeaturePicker(QWidget):
         self._config: Mapping[str, Mapping[str, Any]] = {}  # parametry protokolu
         self._groups: list[str] = []
         self._providers: list[str] = []
+        self._params_allowed = True  # bez parametrů (základní režim) se providery neukazují
         self._overridden: set[str] = set()
         self._current = ""
         self._cards: dict[str, FeatureCard] = {}
@@ -333,7 +336,7 @@ class FeaturePicker(QWidget):
             self.groups.addItem(item)
             if group == wanted_group:
                 chosen = item
-        if self._providers:
+        if self._providers and self._params_allowed:
             self._add_header("Providery")
             for provider in self._providers:
                 mark = " ●" if provider in self._overridden else ""
@@ -440,7 +443,7 @@ class FeaturePicker(QWidget):
             tr("potřebuje ho {n} z {total} vybraných").format(n=len(chosen), total=len(users))
         )
         self.group_check.setVisible(False)
-        names = ", ".join(feature_short(f.name) for f in users) or tr("žádná")
+        names = ", ".join(feature_short(f.name, f.description) for f in users) or tr("žádná")
         text = QLabel(
             tr("Parametry providera jsou vpravo. Feature, které ho potřebují: {names}.").format(
                 names=names
@@ -532,16 +535,28 @@ class FeaturePicker(QWidget):
 
     # --- souhrn ---------------------------------------------------------------------
 
+    def set_params_allowed(self, allowed: bool) -> None:
+        """Bez parametrů zmizí seznam Providery vlevo a odkazy na ně v souhrnu."""
+        if allowed == self._params_allowed:
+            return
+        self._params_allowed = allowed
+        self._rebuild_groups()
+        if getattr(self, "_summary_args", None):
+            self.set_summary(*self._summary_args)
+
     def set_summary(self, providers: list[str], columns: int, hint: str = "") -> None:
         """Řádek pod sloupci: providery jako odkazy na parametry, počty, cena."""
         self._summary_args = (list(providers), columns, hint)
         n = len(self.selected())
         if providers:
-            links = ", ".join(
-                f'<a href="provider:{p}">{contract.PROVIDER_LABELS.get(p, p)}</a>'
-                + (" <b>" + tr("(upraveno)") + "</b>" if p in self._overridden else "")
-                for p in providers
-            )
+            if self._params_allowed:
+                links = ", ".join(
+                    f'<a href="provider:{p}">{contract.PROVIDER_LABELS.get(p, p)}</a>'
+                    + (" <b>" + tr("(upraveno)") + "</b>" if p in self._overridden else "")
+                    for p in providers
+                )
+            else:  # bez parametrů není kam odkazovat
+                links = ", ".join(contract.PROVIDER_LABELS.get(p, p) for p in providers)
             runs = tr("Spustí se: {links}").format(links=links)
         else:
             runs = tr("Bez modelů")

@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import contract
-from ...backend import tasks
+from ...backend import clinical, tasks
 from ...backend.library import FeatureInfo, FeatureParams, Library, LibraryError
 from ...backend.norm_build import DEFAULT_PROTOCOLS
 from ...backend.protocol import Protocol, import_protocol, summarize, unique_name
@@ -723,7 +723,7 @@ class ProtocolsPage(QWidget):
         table = self.groups_table
         table.setRowCount(len(groups))
         for row, (group, features) in enumerate(groups.items()):
-            names = [f.name[len(group) + 1 :] or f.name for f in features]
+            names = [clinical.feature_name(f.name, f.description) for f in features]
             cols = sum(len(f.columns) or len(f.outputs) or 1 for f in features)
             set_text(table, row, 0, contract.GROUP_LABELS.get(group, group), bold=True)
             set_text(table, row, 1, ", ".join(names), muted=True, tooltip="\n".join(names))

@@ -37,3 +37,43 @@ labels:
   linguistic.syntactic.mlu: {label: MLU, text: průměrná délka výpovědi, text_en: mean length of utterance}
   linguistic.syntactic.sdl: {label: SDL, text: vzdálenost řídícího a závislého slova, text_en: syntactic dependency length}
   linguistic.syntactic.csr: {label: CSR, text: vedlejší a souřadné věty na výpověď, text_en: clauses per utterance}
+
+# Názvy celých feature („měření“) pro edici Free, kde se technická jména neukazují
+# (20. 12. 2026). Návrh Clauda, tým je má potvrdit nebo přepsat. Feature s jediným
+# sloupcem, která tu není, vezme název svého sloupce z `labels`, jinak začátek popisu.
+features:
+  acoustic.articulation.vowels: {label: Samohlásky, label_en: Vowels}
+  acoustic.ddk.count: {label: Počet slabik, label_en: Syllable count}
+  acoustic.ddk.deceleration: {label: DDK zpomalování, label_en: DDK deceleration}
+  acoustic.ddk.intensity: {label: Hlasitost slabik, label_en: Syllable loudness}
+  acoustic.ddk.rate: {label: DDK tempo, label_en: DDK rate}
+  acoustic.ddk.regularity: {label: DDK nepravidelnost, label_en: DDK irregularity}
+  acoustic.ddk.vot: {label: VOT}
+  acoustic.ddk.vowel_length: {label: Délka vokálu, label_en: Vowel length}
+  acoustic.intensity.stats: {label: Hlasitost, label_en: Loudness}
+  acoustic.pauses.all: {label: Pauzy, label_en: Pauses}
+  acoustic.pauses.breath: {label: Nádechy, label_en: Breaths}
+  acoustic.pauses.silent: {label: Tiché pauzy, label_en: Silent pauses}
+  acoustic.pitch.f0: {label: Výška hlasu, label_en: Pitch}
+  acoustic.pitch.phonation: {label: Výška hlasu, label_en: Pitch}
+  acoustic.quality.cpp: {label: Dyšnost, label_en: Breathiness}
+  acoustic.quality.perturbation: {label: Stabilita hlasu, label_en: Voice stability}
+  acoustic.quality.subharmonics: {label: Subharmonické, label_en: Subharmonics}
+  acoustic.quality.tremor: {label: Třes hlasu, label_en: Voice tremor}
+  acoustic.quality.vocal_arrest: {label: Přerušování hlasu, label_en: Voice breaks}
+  acoustic.recording.clipping: {label: Přebuzení, label_en: Clipping}
+  acoustic.recording.duration: {label: Délka nahrávky, label_en: Recording length}
+  acoustic.recording.snr: {label: Šum, label_en: Noise}
+  acoustic.respiration.mpt: {label: Maximální doba fonace, label_en: Maximum phonation time}
+  acoustic.respiration.rate: {label: Dechová frekvence, label_en: Respiration rate}
+  acoustic.spectral.ltas: {label: Dlouhodobé spektrum, label_en: Long-term spectrum}
+  acoustic.spectral.mfcc: {label: MFCC}
+  acoustic.timing.rhythm: {label: Rytmus, label_en: Rhythm}
+  acoustic.timing.speech_rate: {label: Tempo řeči, label_en: Speech rate}
+  linguistic.lexical.content_words: {label: Plnovýznamová slova, label_en: Content words}
+  linguistic.lexical.function_words: {label: Gramatická slova, label_en: Function words}
+  linguistic.lexical.pmi: {label: PMI}
+  linguistic.lexical.rrtr: {label: Podstatná jména ke slovesům, label_en: Noun-to-verb ratio}
+  linguistic.lexical.word_entropy: {label: Entropie slov, label_en: Word entropy}
+  linguistic.syntactic.ccsr: {label: Souřadné věty, label_en: Coordinate clauses}
+  linguistic.syntactic.scsr: {label: Podřadné věty, label_en: Subordinate clauses}

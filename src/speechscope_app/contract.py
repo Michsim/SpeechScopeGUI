@@ -18,6 +18,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from .backend import edition
 from .i18n import N_, Labels, tr
 
 # Verze smlouvy událostí, kterou GUI umí. Porovnává se s polem `protocol`
@@ -149,16 +150,40 @@ TASK_SHORT = Labels(
 
 DOMAINS: tuple[str, ...] = ("acoustic", "linguistic")
 
-DOMAIN_LABELS = Labels(
+
+class EditionLabels(Labels):
+    """Popisky, které má edice Free jiné (bez technických slov): `free` přebije základní."""
+
+    def __init__(self, base: dict[str, str], free: dict[str, str]) -> None:
+        super().__init__(base)
+        self._free = Labels(free)
+
+    def __getitem__(self, key):  # noqa: ANN001, ANN204
+        if edition.is_free() and key in self._free:
+            return self._free[key]
+        return super().__getitem__(key)
+
+    def values(self):  # noqa: ANN201
+        return [self[k] for k in self]
+
+    def items(self):  # noqa: ANN201
+        return [(k, self[k]) for k in self]
+
+
+DOMAIN_LABELS = EditionLabels(
     {
         "acoustic": N_("Akustika"),
         "linguistic": N_("Lingvistika"),
-    }
+    },
+    {
+        "acoustic": N_("Hlas a řeč"),
+        "linguistic": N_("Jazyk"),
+    },
 )
 
 # Skupina = doména a druhá část jména feature (`acoustic.pauses.all`).
 # Neznámá skupina se v UI ukáže surově, nikdy nespadne.
-GROUP_LABELS = Labels(
+GROUP_LABELS = EditionLabels(
     {
         "acoustic.articulation": N_("Akustika · artikulace"),
         "acoustic.ddk": N_("Akustika · DDK"),
@@ -172,7 +197,21 @@ GROUP_LABELS = Labels(
         "acoustic.timing": N_("Akustika · časování"),
         "linguistic.lexical": N_("Lingvistika · lexikum"),
         "linguistic.syntactic": N_("Lingvistika · syntax"),
-    }
+    },
+    {
+        "acoustic.articulation": N_("Artikulace"),
+        "acoustic.ddk": N_("Diadochokineze"),
+        "acoustic.intensity": N_("Hlasitost"),
+        "acoustic.pauses": N_("Pauzy"),
+        "acoustic.pitch": N_("Výška hlasu"),
+        "acoustic.quality": N_("Kvalita hlasu"),
+        "acoustic.recording": N_("Kvalita nahrávky"),
+        "acoustic.respiration": N_("Dýchání"),
+        "acoustic.spectral": N_("Barva hlasu"),
+        "acoustic.timing": N_("Tempo a rytmus"),
+        "linguistic.lexical": N_("Slovní zásoba"),
+        "linguistic.syntactic": N_("Stavba vět"),
+    },
 )
 
 # Stejné jako `speechscope.signal.AUDIO_SUFFIXES`.
@@ -213,7 +252,7 @@ TRANSCRIPT_TASKS: tuple[str, ...] = ("spontaneous", "reading")
 # Samostatná segmentace: u DDK ji žádná feature nepotřebuje (slabiky hledá ddk_events).
 SEGMENT_TASKS: tuple[str, ...] = ("phonation", "spontaneous", "reading")
 
-PROVIDER_LABELS = Labels(
+PROVIDER_LABELS = EditionLabels(
     {
         "segments": N_("Segmentace řeči"),
         "phonemes": N_("Fonémy (phnrec)"),
@@ -221,7 +260,15 @@ PROVIDER_LABELS = Labels(
         "nlp": N_("Jazykový rozbor (Stanza)"),
         "ddk_events": N_("Slabiky DDK (detektor v ONNX)"),
         "phonation_f0": N_("Analýza fonace (F0 a subharmonické)"),
-    }
+    },
+    {
+        "segments": N_("Rozpoznání řeči"),
+        "phonemes": N_("Rozpoznání hlásek"),
+        "transcript": N_("Přepis řeči"),
+        "nlp": N_("Rozbor jazyka"),
+        "ddk_events": N_("Rozpoznání slabik"),
+        "phonation_f0": N_("Analýza hlasu"),
+    },
 )
 
 # Providery, které jen počítají a žádný model nepotřebují: `doctor` je nehlásí,
@@ -256,7 +303,7 @@ def optional_provider_needed(feature: str, provider: str, params: Mapping[str, A
 
 
 # Krátké popisky do tabulek.
-PROVIDER_SHORT = Labels(
+PROVIDER_SHORT = EditionLabels(
     {
         "segments": N_("segmentace"),
         "transcript": N_("přepis"),
@@ -264,7 +311,15 @@ PROVIDER_SHORT = Labels(
         "phonemes": N_("fonémy"),
         "ddk_events": N_("slabiky DDK"),
         "phonation_f0": N_("analýza fonace"),
-    }
+    },
+    {
+        "segments": N_("rozpoznání řeči"),
+        "phonemes": N_("rozpoznání hlásek"),
+        "transcript": N_("přepis řeči"),
+        "nlp": N_("rozbor jazyka"),
+        "ddk_events": N_("rozpoznání slabik"),
+        "phonation_f0": N_("analýza hlasu"),
+    },
 )
 
 # Orientační cena běhu podle nejdražšího provideru, dokud není změřená.

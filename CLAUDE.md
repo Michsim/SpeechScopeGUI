@@ -1058,7 +1058,20 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
 - **Protokoly i v základním režimu** (mění větu o rozšířeném režimu u stránky Protokoly): Nový protokol… a Upravit…
   vlastního protokolu jsou vždy, bez rozšířeného režimu jen výběr feature (`ProtocolEditor.set_params_allowed(False)`
   schová panel parametrů, okno se jmenuje Výběr feature; parametry z kopie přibaleného protokolu zůstanou).
-- Zbývá z kroku 1: technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
+- **Klinické názvy ve Free** (20. 12. 2026 večer, mockup https://claude.ai/artifact/CTvi3L22uFugaW2xNUvt1Z artboardy
+  H1 až H3; názvy měření a oblastí navrhl Claude, tým je má potvrdit): `backend/clinical.py` (`enabled()` =
+  Free, `feature_name(name, description)`, `column_name(column, short, description)`, `code(text)` = technické jméno
+  jen v Team). Názvy celých feature jsou v `feature_labels.yaml` v oddílu `features` (`feature_labels.feature_label`),
+  sloupce v `labels`, bez zápisu začátek popisu knihovny bez jednotky. Skupiny, domény a providery mají druhou sadu
+  popisků v `contract.EditionLabels` (Výška hlasu, Kvalita hlasu…; Rozpoznání řeči, Přepis řeči, Rozbor jazyka…),
+  takže platí všude, kde se čte `GROUP_LABELS`, `PROVIDER_LABELS`, `PROVIDER_SHORT` (i Průběh a Prostředí).
+  Přes `clinical` jdou: dlaždice editoru, Co se počítá na Protokolech, detail protokolu, detail feature, detail
+  nahrávky a záhlaví Hodnot (pruh = název měření, sloupec = zkratka; bez technického jména v tooltipu). Hodnoty ve
+  Free neukážou sloupce `acoustic.*`/`linguistic.*`, které katalog nezná, ani `path` a `speechscope_version`.
+  Bez parametrů (`set_params_allowed(False)`) editor neukazuje seznam Providery. `features.csv` a protokoly mají
+  technická jména vždy. Team verze beze změny.
+- Zbývá z kroku 1: slovo „feature“ a „sloupce“ v textech (ve Free má být „měření“), zjednodušené Prostředí,
+  hlášky knihovny, strom „všechny položky“ a tooltipy na Pacientech; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
   Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice
   (čeká na tabulku od týmu a na knihovnu). Snímky `docs/mockups/edice-free/` mimo git.
 

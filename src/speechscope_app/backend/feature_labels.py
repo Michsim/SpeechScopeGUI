@@ -35,6 +35,27 @@ def _table() -> dict[str, dict[str, str]]:
     return {str(k): dict(v or {}) for k, v in (data.get("labels") or {}).items()}
 
 
+@lru_cache(maxsize=1)
+def _features() -> dict[str, dict[str, str]]:
+    text = (resources.files("speechscope_app") / "assets" / "feature_labels.yaml").read_text(
+        encoding="utf-8"
+    )
+    data = yaml.safe_load(text) or {}
+    return {str(k): dict(v or {}) for k, v in (data.get("features") or {}).items()}
+
+
+def feature_label(name: str) -> str:
+    """Název celé feature („měření“) v jazyce GUI; prázdný, když v tabulce není."""
+    entry = _features().get(name)
+    if entry is None:
+        return ""
+    return str(entry.get(f"label_{i18n.language()}") or entry.get("label") or "")
+
+
+def known_features() -> list[str]:
+    return list(_features())
+
+
 def known() -> list[str]:
     """Sloupce, které mají klinický název (pro testy proti katalogu)."""
     return list(_table())

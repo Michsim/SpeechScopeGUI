@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import contract
-from ..backend import quality, tasks
+from ..backend import clinical, quality, tasks
 from ..backend.library import FeatureInfo
 from ..i18n import tr
 from . import theme
@@ -189,7 +189,7 @@ class RecordingDetailDialog(QDialog):
             group = info.feature.group
             if group not in groups:
                 label = contract.GROUP_LABELS.get(group, group)
-                groups[group] = QTreeWidgetItem([label, "", group])
+                groups[group] = QTreeWidgetItem([label, "", clinical.code(group)])
                 groups[group].setForeground(2, QColor(theme.MUTED))
                 self.tree.addTopLevelItem(groups[group])
                 style_group_item(groups[group], 3)
@@ -198,20 +198,29 @@ class RecordingDetailDialog(QDialog):
                 # jediný sloupec = feature sama (lingvistika): hodnota rovnou u feature
                 self._add_value(
                     groups[group],
-                    name.removeprefix(group + "."),
+                    clinical.feature_name(name, info.feature.description),
                     raw,
                     info.feature.description or "",
                 )
                 continue
             if name not in features:
                 features[name] = QTreeWidgetItem(
-                    [name.removeprefix(group + "."), "", info.feature.description or ""]
+                    [
+                        clinical.feature_name(name, info.feature.description),
+                        "",
+                        info.feature.description or "",
+                    ]
                 )
-                features[name].setToolTip(0, name)
+                features[name].setToolTip(0, clinical.code(name))
                 groups[group].addChild(features[name])
             if column == quality.SNR_COLUMN and self._no_snr:
                 raw = tr("nelze změřit")
-            self._add_value(features[name], info.short, raw, info.description)
+            self._add_value(
+                features[name],
+                clinical.column_name(column, info.short, info.description),
+                raw,
+                info.description,
+            )
         if other is not None:
             self.tree.addTopLevelItem(other)
             style_group_item(other, 3)

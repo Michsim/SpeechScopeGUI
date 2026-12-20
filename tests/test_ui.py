@@ -1737,3 +1737,33 @@ def test_free_edition_has_no_advanced_mode(qtbot: QtBot, settings: AppSettings) 
     finally:
         edition.set_edition(None)
     assert settings.advanced  # v Team verzi volba zase platí
+
+
+def test_free_edition_shows_clinical_names(qtbot: QtBot, settings: AppSettings) -> None:
+    """Edice Free: místo technických jmen klinické názvy (editor, protokoly, popisky)."""
+    from speechscope_app import contract
+    from speechscope_app.backend import clinical, edition
+
+    assert clinical.feature_name("acoustic.quality.perturbation") == "perturbation"
+    assert clinical.column_name("acoustic.pitch.f0.std", "std") == "std"
+    assert "Whisper" in contract.PROVIDER_LABELS["transcript"]
+    edition.set_edition(edition.FREE)
+    try:
+        assert clinical.feature_name("acoustic.quality.perturbation") == "Stabilita hlasu"
+        assert clinical.column_name("acoustic.pitch.f0.std", "std") == "F0 SD"
+        # sloupec bez zápisu: začátek popisu z knihovny bez jednotky
+        assert clinical.column_name("x.y.z", "z", "Medián F0 fonace (Hz)") == "Medián F0 fonace"
+        assert contract.PROVIDER_LABELS["transcript"] == "Přepis řeči"
+        assert contract.GROUP_LABELS["acoustic.pitch"] == "Výška hlasu"
+        window = MainWindow(settings)
+        qtbot.addWidget(window)
+        page = window.protocols_page
+        page.copy_current()
+        table = page.groups_table
+        shown = " ".join(table.item(r, c).text() for r in range(table.rowCount()) for c in range(2))
+        assert "perturbation" not in shown and "Akustika" not in shown
+        picker = page.editor.picker
+        kinds = [picker.groups.item(i).text() for i in range(picker.groups.count())]
+        assert "Providery" not in kinds  # bez parametrů není co nastavovat
+    finally:
+        edition.set_edition(None)

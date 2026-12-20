@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import contract
-from ...backend import meta, quality
+from ...backend import clinical, meta, quality
 from ...backend import quality as quality_mod
 from ...backend.library import FeatureInfo
 from ...backend.quality import Issue
@@ -212,8 +212,12 @@ class ValuesModel(QAbstractTableModel):
                 feature_cols.append(column)
             elif column in TECH_COLUMNS:
                 tech.append(column)
+            elif clinical.enabled() and column.startswith(("acoustic.", "linguistic.")):
+                continue  # Free: sloupec feature, kterou edice nezná (starší nebo Team běh)
             else:
                 meta_cols.append(column)
+        if clinical.enabled():  # cesta a verze knihovny klinika nezajímají
+            tech = [c for c in tech if c not in ("path", "speechscope_version")]
         tech.sort(key=TECH_COLUMNS.index)
         self.frozen = len(lead)
         self.columns: list[ColumnMeta] = []
@@ -243,15 +247,20 @@ class ValuesModel(QAbstractTableModel):
             )
         feature: FeatureInfo = info.feature
         text, unit = split_unit(info.description)
-        short = info.short.replace("_", " ")
-        band_label = f"{group_short(feature.group)} · {feature.name.rsplit('.', 1)[-1]}"
-        band_label = band_label.replace("_", " ")
+        short = clinical.column_name(key, info.short, text).replace("_", " ")
+        if clinical.enabled():  # Free: jen název měření, skupina je v přepínači nad tabulkou
+            band_label = clinical.feature_name(feature.name, feature.description)
+        else:
+            band_label = f"{group_short(feature.group)} · {feature.name.rsplit('.', 1)[-1]}"
+            band_label = band_label.replace("_", " ")
         tooltip = "\n".join(
             part
             for part in (
                 f"{band_label} · {short}" + (f" ({unit})" if unit else ""),
                 text,
-                tr("{column} · verze {version}").format(column=key, version=feature.version),
+                ""
+                if clinical.enabled()
+                else tr("{column} · verze {version}").format(column=key, version=feature.version),
             )
             if part
         )

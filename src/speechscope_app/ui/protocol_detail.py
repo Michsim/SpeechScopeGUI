@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import contract
+from ..backend import clinical
 from ..backend.library import FeatureInfo, FeatureParams
 from ..backend.protocol import Protocol, summarize
 from ..i18n import tr
@@ -171,12 +172,16 @@ class ProtocolDetailDialog(QDialog):
                 continue
             group = feature.group
             if group not in groups:
-                groups[group] = QTreeWidgetItem([contract.GROUP_LABELS.get(group, group), group])
+                groups[group] = QTreeWidgetItem(
+                    [contract.GROUP_LABELS.get(group, group), clinical.code(group)]
+                )
                 groups[group].setForeground(1, QColor(theme.MUTED))
                 self.tree.addTopLevelItem(groups[group])
                 style_group_item(groups[group], 2)
-            item = QTreeWidgetItem([name.removeprefix(group + "."), feature.description or ""])
-            item.setToolTip(0, name)
+            item = QTreeWidgetItem(
+                [clinical.feature_name(name, feature.description), feature.description or ""]
+            )
+            item.setToolTip(0, clinical.code(name))
             item.setData(0, Qt.ItemDataRole.UserRole, name)
             item.setToolTip(1, feature.description or "")
             groups[group].addChild(item)
@@ -184,8 +189,8 @@ class ProtocolDetailDialog(QDialog):
                 continue  # jediný sloupec = feature sama (lingvistika): list bez podřádku
             for column in feature.columns:
                 info = index.get(column)
-                short = info.short if info else column
                 desc = info.description if info else ""
+                short = clinical.column_name(column, info.short if info else column, desc)
                 child = QTreeWidgetItem([short, desc])
                 child.setToolTip(1, desc)
                 item.addChild(child)

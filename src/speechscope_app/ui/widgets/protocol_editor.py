@@ -148,6 +148,7 @@ class ProtocolEditor(QWidget):
         """Bez rozšířeného režimu jen výběr feature: panel parametrů se schová a hodnoty
         z protokolu zůstanou, jak jsou (20. 12. 2026)."""
         self.params.setVisible(allowed)
+        self.picker.set_params_allowed(allowed)
 
     def set_library(self, library: Library | None) -> None:
         self._library = library
