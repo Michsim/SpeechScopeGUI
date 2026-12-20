@@ -377,7 +377,11 @@ def test_home_runs_wizard_in_place(qtbot: QtBot, settings: AppSettings, tmp_path
     assert window.nav.currentRow() == PAGE_ASSESS
     assert builder is not None and not builder.next_btn.isEnabled()
     assert builder.mode() == "choose"
-    assert set(builder.mode_cards) == {"new", "existing", "multi"}
+    # Víc pacientů je jen v rozšířeném režimu; tady je základní
+    assert set(builder.mode_cards) == {"new", "existing"}
+    settings.advanced = True
+    assert set(window.make_assessment_build_widget().mode_cards) == {"new", "existing", "multi"}
+    settings.advanced = False
     builder.set_mode("single")  # formulář jednoho vyšetření průvodce už nenabízí, kód zůstal
     builder.subject.setText("P1")
     builder.set_folder("phonation", data)

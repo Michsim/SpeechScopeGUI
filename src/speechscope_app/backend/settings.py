@@ -179,8 +179,11 @@ class AppSettings:
 
     @property
     def advanced(self) -> bool:
-        """Rozšířený režim pro výzkumníky: strom feature a všechny parametry."""
-        return self._q.value("ui/advanced", False, type=bool)
+        """Rozšířený režim pro výzkumníky: strom feature a všechny parametry.
+        Ve Free edici neexistuje (`edition.allows_advanced`), uložená volba se nepoužije."""
+        from . import edition
+
+        return edition.allows_advanced() and self._q.value("ui/advanced", False, type=bool)
 
     @advanced.setter
     def advanced(self, value: bool) -> None:

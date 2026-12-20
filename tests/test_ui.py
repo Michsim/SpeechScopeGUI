@@ -1714,3 +1714,26 @@ def test_home_queue_groups_plans_and_removes(
     assert home.queue_more.isHidden()
     home.queue_remove_requested.emit((0,))  # jedna dávka bez ptaní
     assert [w.text() for w in home.queue_entries()] == ["Druhá", "Třetí"]
+
+
+def test_free_edition_has_no_advanced_mode(qtbot: QtBot, settings: AppSettings) -> None:
+    """Edice Free: rozšířený režim neexistuje, Porovnání a Víc pacientů nejsou."""
+    from speechscope_app.backend import edition
+    from speechscope_app.ui.settings_dialog import SettingsDialog
+
+    settings.advanced = True
+    edition.set_edition(edition.FREE)
+    try:
+        assert edition.is_free() and not settings.advanced  # uložená volba se nepoužije
+        window = MainWindow(settings)
+        qtbot.addWidget(window)
+        dialog = SettingsDialog(settings, window)
+        qtbot.addWidget(dialog)
+        assert dialog.advanced.isHidden()
+        assert set(window.make_assessment_build_widget().mode_cards) == {"new", "existing"}
+        assert not window.runs_page._advanced and not window.results_page._advanced
+        assert window.protocols_page.editor.params.isHidden()
+        assert not window.protocols_page.new_btn.isHidden()
+    finally:
+        edition.set_edition(None)
+    assert settings.advanced  # v Team verzi volba zase platí

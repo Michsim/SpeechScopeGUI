@@ -49,6 +49,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_CHILD_GUARD
 
+    if "--edition" in args:  # edice pro tento běh: `--edition free` ukáže podobu Free
+        from .backend import edition
+
+        index = args.index("--edition")
+        edition.set_edition(args[index + 1].lower() if index + 1 < len(args) else None)
     timer = startup_log.StartupTimer()
     app = QApplication(sys.argv)
     app.setOrganizationName(ORG)

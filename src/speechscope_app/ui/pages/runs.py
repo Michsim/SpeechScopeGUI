@@ -172,6 +172,7 @@ class RunsPage(QWidget):
         self.history = results_page.history
         run_page.set_embedded()
         results_page.set_embedded()
+        self._advanced = True  # bez hlavního okna vše; `set_advanced` z nastavení
         self._rows: list[Entry] = []  # řádky tabulky = položky historie v pořadí
         self._detail: Entry | None = None
         self._live_dir: Path | None = None
@@ -611,12 +612,13 @@ class RunsPage(QWidget):
             enabled=single,
             tip=tip,
         )
-        menu.add(
-            tr("Porovnat skupiny…") if len(selected) == 1 else tr("Porovnat…"),
-            lambda: self.open_compare([e for e in selected if isinstance(e, RunInfo)]),
-            icon="compare",
-            reason=self.compare_problem(selected),
-        )
+        if self._advanced:  # porovnání je funkce rozšířeného režimu (Free ho nemá)
+            menu.add(
+                tr("Porovnat skupiny…") if len(selected) == 1 else tr("Porovnat…"),
+                lambda: self.open_compare([e for e in selected if isinstance(e, RunInfo)]),
+                icon="compare",
+                reason=self.compare_problem(selected),
+            )
         menu.addSeparator()
         menu.add(
             tr("Otevřít složku"),
@@ -852,9 +854,18 @@ class RunsPage(QWidget):
             else tr("Název vybraného běhu (F2); složka se přejmenuje taky.")
         )
 
+    def set_advanced(self, advanced: bool) -> None:
+        """Porovnání skupin a běhů je jen v rozšířeném režimu (20. 12. 2026)."""
+        self._advanced = advanced
+        self.results_page.set_advanced(advanced)
+        self._update_compare_bar()
+        if not advanced and self.in_compare():
+            self.show_overview()
+
     def _update_compare_bar(self) -> None:
         entries = self.selected_entries()
-        show = len(entries) >= 2  # jeden běh = běžný klik; skupiny v něm přes pravé tlačítko
+        # jeden běh = běžný klik; skupiny v něm přes pravé tlačítko
+        show = self._advanced and len(entries) >= 2
         self.compare_bar.setVisible(show)
         if not show:
             return

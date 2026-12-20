@@ -671,6 +671,7 @@ class MainWindow(QMainWindow):
         self.norms_page.set_library(self.library)
         self.dimensions_page.set_library(self.library)
         self.dimensions_page.set_advanced(self.settings.advanced)
+        self.runs_page.set_advanced(self.settings.advanced)
         self._apply_folders()
         self.protocols_page.set_advanced(self.settings.advanced)
         self.reload_protocols(self.settings.last_protocol)

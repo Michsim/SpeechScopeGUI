@@ -144,6 +144,11 @@ class ProtocolEditor(QWidget):
 
     # --- nastavení zvenku -----------------------------------------------------
 
+    def set_params_allowed(self, allowed: bool) -> None:
+        """Bez rozšířeného režimu jen výběr feature: panel parametrů se schová a hodnoty
+        z protokolu zůstanou, jak jsou (20. 12. 2026)."""
+        self.params.setVisible(allowed)
+
     def set_library(self, library: Library | None) -> None:
         self._library = library
         self._param_forms.clear()

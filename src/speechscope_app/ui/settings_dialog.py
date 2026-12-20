@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import i18n
+from ..backend import edition
 from ..backend.settings import AppSettings
 from ..i18n import tr
 
@@ -54,7 +55,10 @@ class SettingsDialog(QDialog):
 
         self.advanced = QCheckBox(tr("rozšířený režim (výběr feature a parametrů)"))
         self.advanced.setChecked(settings.advanced)
-        form.addRow("", self.advanced)
+        if edition.allows_advanced():  # Free rozšířený režim nemá, volba se neukáže
+            form.addRow("", self.advanced)
+        else:
+            self.advanced.hide()
 
         self.language = QComboBox()
         self.language.addItem(tr("podle systému"), "")
@@ -123,7 +127,8 @@ class SettingsDialog(QDialog):
         self.settings.library_command = text.split() if text else None
         self.settings.models_dir = Path(self.models.text().strip())
         self.settings.work_root = Path(self.work.text().strip())
-        self.settings.advanced = self.advanced.isChecked()
+        if edition.allows_advanced():  # ve Free se uložená volba nepřepisuje
+            self.settings.advanced = self.advanced.isChecked()
         self.settings.ui_language = str(self.language.currentData() or "")
         self.settings.font_scale = str(self.font_scale.currentData() or "normal")
         super().accept()

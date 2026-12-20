@@ -99,9 +99,11 @@ def test_basic_mode_shows_summary_only(qtbot: QtBot, settings: AppSettings) -> N
     page = window.protocols_page
     page.copy_current()
     assert not page.current().builtin
-    assert page.edit_btn.isHidden() and not page.rename_action.isVisible()
+    # základní režim: vlastní protokol jde upravit, ale jen výběr feature, bez parametrů
+    assert not page.edit_btn.isHidden() and page.editor.params.isHidden()
+    assert not page.new_btn.isHidden()
     assert page.delete_action.isEnabled() and page.export_btn.isEnabled()
-    assert "rozšířeném režimu" in page.note.text()
+    assert "parametry feature a výpočtu se nemění" in page.note.text()
 
 
 def test_protocol_detail_dialog_lists_features(qtbot: QtBot, settings: AppSettings) -> None:
@@ -180,4 +182,4 @@ def test_new_protocol_and_narrow_layout(qtbot: QtBot, settings: AppSettings) -> 
 
     settings.advanced = False
     page.set_advanced(False)
-    assert page.new_btn.isHidden()
+    assert not page.new_btn.isHidden() and page.editor.params.isHidden()

@@ -272,11 +272,11 @@ class AssessmentBuildWidget(QWidget):
         steps.addStretch(1)
         # Typ hodnocení (1. 11. 2026, mockup https://claude.ai/artifact/MDbiZZGRgG5Wnyzk4GPVfv):
         # na začátku tři karty, pak přepínač tady nahoře.
-        self.mode_switch = Segmented([tr(KIND_LABELS[k]) for k in (NEW, EXISTING, MULTI)])
+        # Víc pacientů je jen v rozšířeném režimu (20. 12. 2026, Free ho nemá)
+        self._kinds = (NEW, EXISTING, MULTI) if advanced else (NEW, EXISTING)
+        self.mode_switch = Segmented([tr(KIND_LABELS[k]) for k in self._kinds])
         self.mode_switch.currentChanged.connect(
-            lambda label: self.set_kind(
-                next(k for k in (NEW, EXISTING, MULTI) if tr(KIND_LABELS[k]) == label)
-            )
+            lambda label: self.set_kind(next(k for k in self._kinds if tr(KIND_LABELS[k]) == label))
         )
         steps.addWidget(self.mode_switch)
         outer.addLayout(steps)
@@ -615,7 +615,7 @@ class AssessmentBuildWidget(QWidget):
             ),
             MULTI: tr("Studie nebo skupina najednou. Složka s manifestem (pacient, datum, úloha)."),
         }
-        for mode in (NEW, EXISTING, MULTI):
+        for mode in self._kinds:
             box = QFrame()
             box.setObjectName("card")
             box_layout = QVBoxLayout(box)
@@ -660,7 +660,7 @@ class AssessmentBuildWidget(QWidget):
             self.series.set_kind(self._kind)
         choosing = mode == CHOOSE
         self.mode_switch.setVisible(not choosing and mode != SINGLE)
-        if mode in (SERIES, MULTI):
+        if mode in (SERIES, MULTI) and self.kind() in self._kinds:
             self.mode_switch.blockSignals(True)
             self.mode_switch.set_current(tr(KIND_LABELS[self.kind()]))
             self.mode_switch.blockSignals(False)

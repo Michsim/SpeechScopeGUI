@@ -1042,6 +1042,26 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   při výběru přepíšou údaji z katalogu, neznámé označení brání Spustit (`known_patient`, `problems`). Výběr
   pohlaví zůstal rozbalovací seznam (uživatel ho měnit nechtěl).
 
+## Edice Free a Team (20. 12. 2026, krok 1 v GUI)
+- Rozhodnuto: jeden kód, edice vzniká až při sestavení instalátoru (dva instalátory; Free balík kód navíc
+  neobsahuje, knihovna nativně přeložená, seznam feature hlídá knihovna). **Free nemá rozšířený režim a má omezený
+  seznam feature; všechno ostatní, co Free neumí, je v Team verzi pod rozšířeným režimem.** GUI se proto ptá jen
+  na `settings.advanced`, žádné druhé podmínky podle edice.
+- `backend/edition.py`: `current()` = `team` (výchozí, vývoj) nebo `free` z přepínače `--edition free`
+  (`main.py`, `set_edition`) nebo z `SPEECHSCOPE_EDITION`; `allows_advanced()`. Ve Free vrací
+  `AppSettings.advanced` vždy False (uložená volba zůstane) a Nastavení přepínač rozšířeného režimu neukáže.
+  Až bude edici hlásit knihovna, změní se jen `current()`.
+- Pod rozšířený režim nově patří: **Porovnání skupin a běhů** (`RunsPage.set_advanced`: lišta „vybráno n ·
+  Porovnat…“, položka nabídky; `ResultsPage.set_advanced`: Porovnat skupiny…), **Víc pacientů** v průvodci
+  Hodnocení (`AssessmentBuildWidget._kinds`), **parametry** v editoru protokolu. Dřív pod ním už byly úpravy
+  dimenzí, Jen segmentace · Jen přepis a volba jiného protokolu v průvodcích.
+- **Protokoly i v základním režimu** (mění větu o rozšířeném režimu u stránky Protokoly): Nový protokol… a Upravit…
+  vlastního protokolu jsou vždy, bez rozšířeného režimu jen výběr feature (`ProtocolEditor.set_params_allowed(False)`
+  schová panel parametrů, okno se jmenuje Výběr feature; parametry z kopie přibaleného protokolu zůstanou).
+- Zbývá z kroku 1: technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
+  Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice
+  (čeká na tabulku od týmu a na knihovnu). Snímky `docs/mockups/edice-free/` mimo git.
+
 ## PDF zpráva z hodnocení (20. 12. 2026)
 - Mockup https://claude.ai/artifact/8tsahpopFEQ3pfJvZnmjnC (`docs/mockups/pdf-zprava/` mimo git).
   Rozhodnuto: výchozí **podrobná** (druhá strana), shrnutí strojovou větou z pásem, **závěr klinika

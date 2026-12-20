@@ -85,6 +85,7 @@ class ResultsPage(QWidget):
         super().__init__(parent)
         self._path: Path | None = None
         self._frame: pd.DataFrame | None = None
+        self._advanced = True  # bez hlavního okna vše; `set_advanced` z nastavení
         self._note = ""
         self._library: Library | None = None
         self._catalog: list[FeatureInfo] | None = None
@@ -522,12 +523,20 @@ class ResultsPage(QWidget):
         if refresh_history:
             self.refresh()
 
+    def set_advanced(self, advanced: bool) -> None:
+        """Porovnat skupiny… je jen v rozšířeném režimu."""
+        self._advanced = advanced
+        if not advanced:
+            self.groups_btn.hide()
+        elif self._frame is not None:
+            self._update_groups_btn()
+
     def _update_groups_btn(self) -> None:
         """Porovnat skupiny… jen u tabulky se sloupcem, podle kterého jde dělit (2–10 hodnot)."""
         from ...backend import compare as cmp
 
         columns = cmp.group_columns([self._frame]) if self._frame is not None else {}
-        self.groups_btn.setVisible(bool(columns))
+        self.groups_btn.setVisible(bool(columns) and self._advanced)
         if columns:
             name = "group" if "group" in columns else next(iter(columns))
             values = " · ".join(f"{v} {n}" for v, n in columns[name].items() if v)

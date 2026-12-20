@@ -130,6 +130,7 @@ def test_compare_from_results_page(qtbot, tmp_path: Path, monkeypatch) -> None: 
     )
     settings = AppSettings(tmp_path / "settings.ini")
     settings.use_fake_library = True
+    settings.advanced = True  # porovnání je jen v rozšířeném režimu
     settings.models_dir = tmp_path / "models"
     settings.work_root = tmp_path / "work"
     pd_rows = _rows(tmp_path, "PD", [10, 11, 12, 13, 12], group="PD")

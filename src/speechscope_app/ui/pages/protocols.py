@@ -443,7 +443,12 @@ class ProtocolsPage(QWidget):
 
     def set_advanced(self, advanced: bool) -> None:
         self._advanced = advanced
-        self.new_btn.setVisible(advanced)
+        # nový protokol a výběr feature jsou i v základním režimu; parametry jen v rozšířeném
+        self.new_btn.setVisible(True)
+        self.editor.set_params_allowed(advanced)
+        self.editor_dialog.setWindowTitle(
+            tr("Feature a parametry") if advanced else tr("Výběr feature")
+        )
         self._show(self.current())
 
     def _fit_columns(self) -> None:
@@ -657,7 +662,7 @@ class ProtocolsPage(QWidget):
 
     def _show(self, proto: Protocol | None) -> None:
         custom = proto is not None and not proto.builtin
-        editable = custom and self._advanced
+        editable = custom  # výběr feature vždy, parametry jen v rozšířeném režimu
         self.edit_btn.setVisible(editable)
         self.copy_btn.setEnabled(proto is not None)
         self.export_btn.setEnabled(proto is not None)
@@ -697,7 +702,9 @@ class ProtocolsPage(QWidget):
         if proto.builtin:
             self.note.setText(tr("Přibalený protokol se nemění. Uprav si jeho kopii."))
         elif not self._advanced:
-            self.note.setText(tr("Úprava feature a parametrů je v rozšířeném režimu (Nastavení)."))
+            self.note.setText(
+                tr("Upravit jde výběr feature; parametry feature a výpočtu se nemění.")
+            )
         else:
             self.note.setText("")
         self._fill_tables(proto)
@@ -811,7 +818,7 @@ class ProtocolsPage(QWidget):
     def open_editor(self) -> bool:
         """Upravit…: okno s výběrem feature a parametry; po OK se protokol hned uloží."""
         base = self.current()
-        if base is None or base.builtin or not self._advanced:
+        if base is None or base.builtin:
             return False
         if not self.editor_dialog.open_for(base.display_name):
             return False
