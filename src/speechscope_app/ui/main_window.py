@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +26,8 @@ from PySide6.QtWidgets import (
 
 from .. import __version__, contract
 from ..backend import dimensions as dimensions_mod
+from ..backend import edition, quality, startup_log, tasks
 from ..backend import history as history_mod
-from ..backend import quality, startup_log, tasks
 from ..backend.assessment_build import (
     PLAN_SUFFIX,
     AssessmentPlan,
@@ -2162,6 +2162,14 @@ class MainWindow(QMainWindow):
         manifest_path = write_normalized(run_dir / "manifest.csv", inputs, proto.task, job.manifest)
         if job.kind == "extract":
             proto.save(run_dir / "protocol.yaml")  # co přesně se spustilo
+            if edition.is_free():
+                # Free: knihovně jmenovitě jen povolené feature úlohy; protokol s doménou
+                # nebo bez výběru by jinak spočítal všechno, co knihovna umí
+                base = tasks.base_task(proto.task)
+                chosen = proto.select([f.name for f in self.library.features(base)])
+                # prázdný výběr by knihovna četla jako „všechno“: pak jen kontrola kvality
+                chosen = chosen or quality.quality_features(proto.task)
+                proto = replace(proto, features=chosen, domain=None)
             req = proto.to_request(
                 [run_dir],
                 out=run_dir / "features.csv",

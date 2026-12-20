@@ -1070,8 +1070,22 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   Free neukážou sloupce `acoustic.*`/`linguistic.*`, které katalog nezná, ani `path` a `speechscope_version`.
   Bez parametrů (`set_params_allowed(False)`) editor neukazuje seznam Providery. `features.csv` a protokoly mají
   technická jména vždy. Team verze beze změny.
-- Zbývá z kroku 1: slovo „feature“ a „sloupce“ v textech (ve Free má být „měření“), zjednodušené Prostředí,
-  hlášky knihovny, strom „všechny položky“ a tooltipy na Pacientech; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
+- **Slovník Free** (20. 12. 2026 večer): `i18n.tr` ve Free nejdřív vymění celý text podle `i18n.FREE_TEXTS`
+  (český zdroj → český text Free, oba jako `N_`, překlad přes `en.json`; pro věty, kde nestačí záměna slova:
+  „sloupce“ → „hodnoty“, rod) a ve výsledku nahradí slovo „feature“ za „měření“ (anglicky measure, `_free_words`).
+  Nový text s „feature“ je tedy ve Free „měření“ sám; když nesedí rod, přidat do `FREE_TEXTS`. Pacienti: technické
+  jméno sloupce zmizelo z tooltipů položek (`_task_column`, `clinical.code`). Prostředí ve Free nemá tabulku Modely
+  ani Akceleraci, jen stav, složky a karty kroků výpočtu („Co aplikace potřebuje“), bez verze knihovny a názvů modelů.
+- **Feature ve Free** (20. 12. 2026, určil uživatel): stejné jako v hodnocení pacienta, tedy feature položek
+  přibalených `dimensions.yaml` a `task_axes.yaml` vždy jen u úlohy, ze které se berou, u fonace navíc
+  `acoustic.quality.perturbation` (jitter, shimmer, HNR) a všude kontrola kvality. `backend/free_features.py`
+  (`by_task()`, `allowed(name, task)`, `EXTRA`); seznam se mění s přibalenými YAML, vlastní dimenze ho nemění.
+  `Library.features(task)` ve Free vrací jen tyto feature (editor, protokoly, souhrny i katalog Hodnot, takže
+  ostatní sloupce se neukážou) a `MainWindow._launch` pošle knihovně feature jmenovitě (`proto.select` nad
+  povoleným katalogem, bez domény; prázdný výběr = jen kvalita), `protocol.yaml` běhu zůstává původní. Povoluje se
+  celá feature se všemi sloupci (F0 má 10 sloupců, v hodnocení je jen SD). Hlídá to zatím jen GUI, ne knihovna.
+- Zbývá z kroku 1: hlášky a log knihovny (anglicky), popisy měření na dlaždicích (z knihovny, technické), cesty
+  a názvy složek běhů; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
   Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice
   (čeká na tabulku od týmu a na knihovnu). Snímky `docs/mockups/edice-free/` mimo git.
 

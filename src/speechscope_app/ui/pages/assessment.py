@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import __version__, contract, i18n
-from ...backend import feature_labels, quality, tasks
+from ...backend import clinical, feature_labels, quality, tasks
 from ...backend import report as report_mod
 from ...backend.assessment_build import AssessmentPlan, pending_plans, plan_from_assessment
 from ...backend.assessments import (
@@ -3051,7 +3051,7 @@ class AssessmentPage(QWidget):
                         group=dim.display_name,
                         group_note=_group_subtitle(rows),
                         key=_item_key(row),
-                        tooltip=row.item.column,
+                        tooltip=clinical.code(row.item.column),
                     )
                 )
                 if _item_key(row) not in selected:
@@ -3424,7 +3424,7 @@ class AssessmentPage(QWidget):
                 label += " \u26a0"
             tooltip = (
                 (f"{described}\n" if described != label else "")
-                + f"{tasks.label(item.task)} · {item.item.column}"
+                + _task_column(item.task, item.item.column)
                 + _versions_tooltip(item)
                 + (f"\n{quality_tip}" if quality_tip else "")
             )
@@ -3486,6 +3486,8 @@ class AssessmentPage(QWidget):
         feature_name = info.feature.name.split(".")[-1]
         if text:
             return text, unit
+        if clinical.enabled():
+            return clinical.column_name(column, info.short), unit
         return (
             feature_name if info.short == feature_name else f"{feature_name} {info.short}"
         ), unit
@@ -3566,7 +3568,7 @@ class AssessmentPage(QWidget):
                 child.setTextAlignment(
                     2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                 )
-                child.setToolTip(0, row.item.column)
+                child.setToolTip(0, clinical.code(row.item.column))
                 top.addChild(child)
         self.tree.refit()
 
@@ -3649,8 +3651,7 @@ class AssessmentPage(QWidget):
                     child.setToolTip(
                         0,
                         (f"{described}\n" if described != label else "")
-                        + f"{tasks.label(item.task)} · "
-                        + item.item.column
+                        + _task_column(item.task, item.item.column)
                         + _versions_tooltip(item)
                         + (f"\n{quality_tip}" if quality_tip else ""),
                     )
@@ -4409,3 +4410,9 @@ __all__ = [
     "format_number",
     "task_count",
 ]
+
+
+def _task_column(task: str, column: str) -> str:
+    """„Čtení · acoustic.pitch.f0.std“ do tooltipu položky; ve Free jen úloha."""
+    code = clinical.code(column)
+    return f"{tasks.label(task)} · {code}" if code else tasks.label(task)

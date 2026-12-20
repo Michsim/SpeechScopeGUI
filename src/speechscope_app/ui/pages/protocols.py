@@ -365,7 +365,10 @@ class ProtocolsPage(QWidget):
         self.columns_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.columns_btn.clicked.connect(lambda: self.show_protocol_detail(self.current()))
         computed_head.addWidget(self.columns_btn)
-        self.groups_table = _table([tr("skupina"), tr("feature"), tr("sloupce")], stretch=1)
+        self.groups_table = _table(
+            [tr("oblast") if clinical.enabled() else tr("skupina"), tr("feature"), tr("sloupce")],
+            stretch=1,
+        )
         right_header(self.groups_table, 2)
         computed_layout.addWidget(self.groups_table)
         self.quality_note = QLabel(

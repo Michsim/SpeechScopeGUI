@@ -1736,6 +1736,9 @@ def test_free_edition_has_no_advanced_mode(qtbot: QtBot, settings: AppSettings) 
         assert not window.protocols_page.new_btn.isHidden()
     finally:
         edition.set_edition(None)
+    from speechscope_app.i18n import tr as plain
+
+    assert plain("Výběr feature") == "Výběr feature"
     assert settings.advanced  # v Team verzi volba zase platí
 
 
@@ -1765,5 +1768,41 @@ def test_free_edition_shows_clinical_names(qtbot: QtBot, settings: AppSettings) 
         picker = page.editor.picker
         kinds = [picker.groups.item(i).text() for i in range(picker.groups.count())]
         assert "Providery" not in kinds  # bez parametrů není co nastavovat
+        # slovník Free: měření a hodnoty místo feature a sloupců
+        from speechscope_app.i18n import tr
+
+        assert tr("Výběr feature") == "Výběr měření"
+        assert tr("{n} sloupců").format(n=5) == "5 hodnot"
+        assert "feature" not in picker.summary.text()
+        env = window.env_page
+        qtbot.waitUntil(lambda: not env.checking, timeout=20000)
+        assert env.models_card.isHidden() and env.gpu.isHidden()
     finally:
         edition.set_edition(None)
+    from speechscope_app.i18n import tr as plain
+
+    assert plain("Výběr feature") == "Výběr feature"
+
+
+def test_free_edition_limits_features(settings: AppSettings) -> None:
+    """Edice Free počítá jen feature hodnocení pacienta, u fonace navíc jitter, shimmer, HNR."""
+    from speechscope_app.backend import edition, free_features
+
+    library = settings.make_library()
+    everything = {f.name for f in library.features()}
+    edition.set_edition(edition.FREE)
+    try:
+        phonation = {f.name for f in library.features("phonation")}
+        assert "acoustic.quality.perturbation" in phonation
+        assert "acoustic.quality.cpp" in phonation and "acoustic.recording.snr" in phonation
+        assert "acoustic.spectral.mfcc" not in phonation
+        assert "acoustic.quality.tremor" not in phonation
+        reading = {f.name for f in library.features("reading")}
+        assert "acoustic.pitch.f0" in reading and "acoustic.spectral.mfcc" not in reading
+        free = {f.name for f in library.features()}
+        assert free < everything
+        # každá povolená feature v katalogu knihovny existuje
+        assert set().union(*free_features.by_task().values()) <= everything
+    finally:
+        edition.set_edition(None)
+    assert {f.name for f in library.features()} == everything

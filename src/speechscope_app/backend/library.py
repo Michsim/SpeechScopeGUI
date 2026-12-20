@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import contract
-from . import command
+from . import command, edition
 
 #: Značka v prostředí každého podprocesu knihovny. Když ji GUI najde ve
 #: vlastním prostředí, běží jako podproces sebe sama a musí hned skončit.
@@ -312,7 +312,12 @@ class Library:
         if None not in self._features:
             payload = self.run_json(command.list_args(models_dir=self.models_dir, lang=self.lang))
             self._features[None] = [FeatureInfo.from_json(item) for item in payload]
-        return [f for f in self._features[None] if task is None or task in f.tasks]
+        found = [f for f in self._features[None] if task is None or task in f.tasks]
+        if edition.is_free():  # Free: jen feature hodnocení pacienta (`free_features`)
+            from . import free_features
+
+            found = [f for f in found if free_features.allowed(f.name, task)]
+        return found
 
     def params(self, name: str) -> FeatureParams:
         """Parametry feature nebo providera; jméno providera je `segments` apod."""

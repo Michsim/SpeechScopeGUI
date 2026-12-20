@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from ... import contract
-from ...backend import command
+from ...backend import clinical, command
 from ...backend import settings as app_settings
 from ...backend.cache import breakdown, format_size, scan
 from ...backend.library import Library, LibraryError
@@ -276,7 +276,8 @@ class EnvironmentPage(QWidget):
         layout.addWidget(self.providers)
 
         # modely
-        layout.addWidget(_label(tr("Modely"), "section"))
+        self.models_label = _label(tr("Modely"), "section")
+        layout.addWidget(self.models_label)
         self.models = QTableWidget()
         style_table(self.models, ["", tr("model"), tr("k čemu slouží"), tr("cesta")])
         self.models.horizontalHeader().setStretchLastSection(False)
@@ -291,7 +292,8 @@ class EnvironmentPage(QWidget):
         layout.addWidget(self.models_card)
 
         # akcelerace
-        layout.addWidget(_label(tr("Akcelerace"), "section"))
+        self.gpu_label = _label(tr("Akcelerace"), "section")
+        layout.addWidget(self.gpu_label)
         self.gpu = QWidget()
         gpu_row = QHBoxLayout(self.gpu)
         gpu_row.setContentsMargins(0, 0, 0, 0)
@@ -306,6 +308,9 @@ class EnvironmentPage(QWidget):
             self.gpu_cards[key] = card
             gpu_row.addWidget(card, 1)
         layout.addWidget(self.gpu)
+        if clinical.enabled():  # Free: názvy modelů, cesty a knihovny pro GPU klinik nepotřebuje
+            for widget in (self.models_label, self.models_card, self.gpu_label, self.gpu):
+                widget.hide()
 
         # mezivýsledky knihovny (work)
         layout.addWidget(_label(tr("Mezivýsledky"), "section"))
@@ -531,7 +536,9 @@ class EnvironmentPage(QWidget):
         detail = tr("Knihovna {version}, modely v {path}.").format(
             version=version, path=report.get("models_dir")
         )
-        if version != contract.KNOWN_LIBRARY_VERSION:
+        if clinical.enabled():
+            detail = ""
+        elif version != contract.KNOWN_LIBRARY_VERSION:
             detail += tr(" Aplikace byla ověřená s verzí {version}.").format(
                 version=contract.KNOWN_LIBRARY_VERSION
             )
@@ -542,13 +549,17 @@ class EnvironmentPage(QWidget):
             contract.PROVIDER_LABELS.get(n, n) for n, p in providers.items() if not p.get("ready")
         ]
         missing_models = [m.get("name", k) for k, m in models.items() if not m.get("present")]
+        if clinical.enabled() and missing_models:  # bez názvů modelů
+            missing_models = [tr("(nainstalujte modely)")]
         parts = []
         if missing_providers:
             parts.append(tr("nefunguje ") + ", ".join(missing_providers))
         if missing_models:
             parts.append(tr("chybí model ") + ", ".join(missing_models))
         what = "; ".join(parts) or tr("knihovna hlásí, že něco chybí")
-        self._set_status("missing", tr("Něco chybí."), what[0].upper() + what[1:] + ". " + detail)
+        self._set_status(
+            "missing", tr("Něco chybí."), (what[0].upper() + what[1:] + ". " + detail).strip()
+        )
 
     def _show_providers(self, providers: dict[str, Any]) -> None:
         for name, card in self.provider_cards.items():
@@ -567,7 +578,7 @@ class EnvironmentPage(QWidget):
 
     def _show_models(self, models: dict[str, Any]) -> None:
         self.models.setRowCount(len(models))
-        self.models_card.setVisible(bool(models))
+        self.models_card.setVisible(bool(models) and not clinical.enabled())
         for r, (key, m) in enumerate(models.items()):
             present = bool(m.get("present"))
             path = str(m.get("path", ""))

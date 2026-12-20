@@ -14,9 +14,13 @@ from __future__ import annotations
 
 import json
 import locale
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import lru_cache
 from importlib import resources
+
+from .backend import edition
 
 SOURCE_LANGUAGE = "cs"
 LANGUAGE_NAMES: dict[str, str] = {
@@ -86,15 +90,112 @@ def using(language: str | None) -> Iterator[str]:
 
 
 def tr(text: str) -> str:
-    """Překlad textu; bez překladu vrátí zdrojový český text."""
-    if _current == SOURCE_LANGUAGE:
-        return text
-    return _table.get(text, text)
+    """Překlad textu; bez překladu vrátí zdrojový český text.
+
+    V edici Free se místo „feature“ a „sloupce“ říká „měření“ a „hodnoty“ (20. 12. 2026):
+    celý text nahradí `FREE_TEXTS`, ve zbylých se slovo „feature“ nahradí samo.
+    """
+    free = edition.is_free()
+    if free:
+        text = FREE_TEXTS.get(text, text)
+    out = text if _current == SOURCE_LANGUAGE else _table.get(text, text)
+    return _free_words(out, _current) if free else out
 
 
 def N_(text: str) -> str:  # noqa: N802
     """Označí text pro extrakci; překlad udělá až `tr` při zobrazení."""
     return text
+
+
+_FREE_WORDS = {
+    "cs": (("FEATURE", "MĚŘENÍ"), ("Feature", "Měření"), ("feature", "měření")),
+    "en": (
+        ("FEATURES", "MEASURES"),
+        ("FEATURE", "MEASURE"),
+        ("Features", "Measures"),
+        ("Feature", "Measure"),
+        ("features", "measures"),
+        ("feature", "measure"),
+    ),
+}
+
+
+@lru_cache(maxsize=4096)
+def _free_words(text: str, language: str) -> str:
+    for old, new in _FREE_WORDS.get(language, ()):
+        if old in text:
+            text = re.sub(rf"\b{old}\b", new, text)
+    return text
+
+
+# Texty, které má edice Free jinak (zdrojový český text → český text Free); „měření“ je
+# střední rod a „hodnota“ ženský, takže pouhá záměna slova tady nestačí.
+FREE_TEXTS: dict[str, str] = {
+    N_("{n} feature, {columns} sloupců"): N_("měření: {n}, hodnot: {columns}"),
+    N_("1 sloupec"): N_("1 hodnota"),
+    N_("{n} sloupce"): N_("{n} hodnoty"),
+    N_("{n} sloupců"): N_("{n} hodnot"),
+    N_("sloupců v tabulce"): N_("hodnot na nahrávku"),
+    N_("sloupce"): N_("hodnoty"),
+    N_("sloupec"): N_("hodnota"),
+    N_("sloupců"): N_("hodnot"),
+    N_("Všechny sloupce…"): N_("Všechny hodnoty…"),
+    N_("Sloupce feature {name}"): N_("Hodnoty měření {name}"),
+    N_("Dvojklik na feature ukáže její sloupce v tabulce."): N_(
+        "Dvojklik na měření ukáže jeho hodnoty v tabulce."
+    ),
+    N_("Seznam sloupců s jednotkou a popisem (i dvojklik na dlaždici)."): N_(
+        "Seznam hodnot s jednotkou a popisem (i dvojklik na dlaždici)."
+    ),
+    N_("Seznam feature a sloupců s popisem (i dvojklik na kartu)."): N_(
+        "Seznam měření a jejich hodnot s popisem (i dvojklik na kartu)."
+    ),
+    N_("Co protokol počítá: feature a sloupce s popisem."): N_(
+        "Co protokol počítá: měření a jejich hodnoty s popisem."
+    ),
+    N_("feature / sloupec"): N_("měření / hodnota"),
+    N_("hledat feature nebo sloupec"): N_("hledat měření nebo hodnotu"),
+    N_("hledat sloupec"): N_("hledat měření"),
+    N_("{rows} nahrávek · {cols} sloupců · {folder}"): N_(
+        "{rows} nahrávek · {cols} hodnot · {folder}"
+    ),
+    N_("Jen feature, které nepotřebují žádný provider"): N_(
+        "Jen měření, která nepotřebují žádný model"
+    ),
+    N_("Feature, které to potřebují, zůstanou prázdné. Řeší se na Prostředí."): N_(
+        "Měření, která to potřebují, zůstanou prázdná. Řeší se na Prostředí."
+    ),
+    N_(
+        "Není připraveno: {names}.\nFeature, které to potřebují, zůstanou ve výsledcích "
+        "prázdné. Modely a součásti se řeší na stránce Prostředí.\n\nSpustit přesto?"
+    ): N_(
+        "Není připraveno: {names}.\nMěření, která to potřebují, zůstanou ve výsledcích "
+        "prázdná. Modely se řeší na stránce Prostředí.\n\nSpustit přesto?"
+    ),
+    N_("některá feature jinou verzí než ostatní vyšetření"): N_(
+        "některé měření jinou verzí než ostatní vyšetření"
+    ),
+    N_("Vybrat všechny feature pro úlohu"): N_("Vybrat všechna měření pro úlohu"),
+    N_(
+        "Protokol je pojmenované nastavení dávky: úloha, výběr feature a parametry. "
+        "Přibalené protokoly se nemění, vlastní jdou upravit, poslat kolegovi nebo smazat."
+    ): N_(
+        "Protokol je pojmenované nastavení dávky: úloha a výběr měření. "
+        "Přibalené protokoly se nemění, vlastní jdou upravit, poslat kolegovi nebo smazat."
+    ),
+    N_("Začne jako kopie protokolu „{name}“, výběr feature a parametry pak upravíte."): N_(
+        "Začne jako kopie protokolu „{name}“, výběr měření pak upravíte."
+    ),
+    N_("feature v {n} skupinách"): N_("měření v {n} oblastech"),
+    N_("Hledat ve všech skupinách…"): N_("Hledat ve všech oblastech…"),
+    N_("Části knihovny"): N_("Co aplikace potřebuje"),
+    N_("<b>Jen ke čtení.</b> Upravovat dimenze jde v rozšířeném režimu (Nastavení)."): N_(
+        "<b>Jen ke čtení.</b> Dimenze a jejich položky jsou v této verzi pevně dané."
+    ),
+    N_("Jiný protokol jde vybrat jen v rozšířeném režimu."): N_(
+        "Protokol úlohy je v této verzi pevně daný."
+    ),
+}
 
 
 class Labels(dict):
