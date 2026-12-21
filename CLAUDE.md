@@ -1146,6 +1146,11 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   proto to tady nešlo navodit. `i18n._free_words` zástupné symboly vynechává (`_PLACEHOLDER`),
   `test_free_words_keep_placeholders` to hlídá pro všechny texty. Instalace přes starší verzi maže celé
   `{app}\speechscope-lib` a `{app}\_internal` (`[InstallDelete]`), ne jen balíček knihovny.
+- **Stažení modelů jen v rozšířeném režimu** (21. 12. 2026, rozhodnuto): Stáhnout modely… nestáhne model DDK
+  (jen s tokenem) a klinika má dostat balík, vedle Modelů ze souboru… jen mátlo. Na Domů v Prvním nastavení
+  už není (`HomePage.download_btn` a `download_requested` zrušeny), v Prostředí a v nabídce Aplikace jen
+  v rozšířeném režimu (`EnvironmentPage.set_advanced`, `_downloadable_missing`, `MainWindow.download_action`),
+  ve Free tedy vůbec. Otevřené: kde vystavit balík modelů ke stažení jedním souborem.
 - Zbývá z kroku 1: hlášky a log knihovny (anglicky), popisy měření na dlaždicích (z knihovny, technické), cesty
   a názvy složek běhů; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
   Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice
@@ -1624,5 +1629,9 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   v `aboutToShow`), `add_menu`, `section` (šedý nadpis), ikony `ICONS` + ikony levé lišty.
   Výšku řádků dává stylesheet `QMenu#ssMenu::item` v `theme.py`; ostatní QMenu (textová pole,
   Nastavení ▾ v Porovnání) mají z něj bílou kartu bez stínu.
+- **Záměr uživatele ke vzhledu** (řečeno 20. 12. 2026, zatím nezačato, čeká na jeho výběr obrazovek):
+  1) některé obrazovky jsou pořád přeplácané a nepřehledné, chce je zjednodušit; 2) chce **jednotný vzhled**
+  v celé aplikaci, hlavně karty, které se mezi stránkami pořád trochu liší (rámeček, zaoblení, odsazení,
+  nadpis). Které obrazovky a karty myslí, zatím neřekl; začít přehledem rozdílů a mockupem, ne kódem.
 - Změny GUI nejdřív navrhnout (text, mockup), pak psát; snímek před
   commitem. Návrhy jsou v `docs/navrh-gui-2.md`.

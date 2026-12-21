@@ -169,6 +169,8 @@ class EnvironmentPage(QWidget):
         self.settings_btn.clicked.connect(self.settings_requested)
         self.settings_btn.hide()
         row.addWidget(self.settings_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self._advanced = False
+        self._downloadable_missing = False
         self.download_btn = QPushButton(tr("Stáhnout modely…"))
         self.download_btn.clicked.connect(self.download_requested)
         self.download_btn.hide()
@@ -344,12 +346,22 @@ class EnvironmentPage(QWidget):
 
     # --- veřejné --------------------------------------------------------------
 
+    def set_advanced(self, advanced: bool) -> None:
+        """Stažení modelů z internetu je jen v rozšířeném režimu (ve Free tedy vůbec).
+
+        Nestáhne model DDK (jen s tokenem) a klinika má dostat balík, takže vedle
+        Modelů ze souboru jen mátlo.
+        """
+        self._advanced = advanced
+        self.download_btn.setVisible(advanced and self._downloadable_missing)
+
     def set_library(self, library: Library | None) -> None:
         self._library = library
         self._cancel_check()  # rozběhnutá kontrola by hlásila starou knihovnu nebo složku
         self.check_btn.setEnabled(library is not None)
         self.check_btn.setText(tr("Zkontrolovat"))
         self.settings_btn.setVisible(library is None)
+        self._downloadable_missing = False
         self.download_btn.hide()
         self.install_btn.setVisible(library is not None)
         self.report = None
@@ -490,6 +502,7 @@ class EnvironmentPage(QWidget):
         self._check_finished()
         self.report = None
         self._set_status("missing", tr("Knihovnu se nepodařilo spustit."), str(exc))
+        self._downloadable_missing = False
         self.download_btn.hide()
         self._clear_cards()
         self.report_changed.emit(None)
@@ -520,7 +533,8 @@ class EnvironmentPage(QWidget):
         missing_downloadable = [
             k for k in DOWNLOADABLE if k in models and not models[k].get("present")
         ]
-        self.download_btn.setVisible(bool(missing_downloadable))
+        self._downloadable_missing = bool(missing_downloadable)
+        self.download_btn.setVisible(self._advanced and self._downloadable_missing)
         self._show_summary(version, report, providers, models)
         self._show_providers(providers)
         self._show_models(models)

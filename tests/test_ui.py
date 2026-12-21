@@ -1964,3 +1964,31 @@ def test_window_stays_small_and_errors_are_logged(
         sys.excepthook = old
     text = settings.error_log().read_text(encoding="utf-8")
     assert "KeyError: 'pacient'" in text and "test" in text and seen == [KeyError]
+
+
+def test_model_download_only_in_advanced_mode(
+    qtbot: QtBot, settings: AppSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stáhnout modely… je jen v rozšířeném režimu a jen v Prostředí a v nabídce.
+
+    Stažení nedá model DDK (jen s tokenem) a klinika má dostat balík, takže v základním
+    režimu, tedy i ve Free, zůstává jen Modely ze souboru…; na Domů stažení není vůbec.
+    """
+    monkeypatch.setenv("SPEECHSCOPE_FAKE_DOCTOR", "missing")
+    settings.advanced = False
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    env = window.env_page
+    wait_doctor(qtbot, window)
+    assert env._downloadable_missing
+    assert env.download_btn.isHidden()
+    assert not env.install_btn.isHidden()
+    assert not window.download_action.isVisible()
+    assert not hasattr(window.home_page, "download_btn")
+    assert not window.home_page.install_btn.isHidden()
+
+    settings.advanced = True
+    window._apply_settings()  # nová knihovna zprávu zahodí, kontrola se pustí znovu
+    wait_doctor(qtbot, window)
+    assert not env.download_btn.isHidden()
+    assert window.download_action.isVisible()

@@ -254,7 +254,9 @@ class MainWindow(QMainWindow):
         menu = Menu(self.menuBar(), tr("Aplikace"))
         self.menuBar().addMenu(menu)
         menu.add(tr("Nastavení…"), lambda: self._open_settings(), icon="settings")
-        menu.add(tr("Stáhnout modely…"), lambda: self.download_models(), icon="download")
+        self.download_action = menu.add(
+            tr("Stáhnout modely…"), lambda: self.download_models(), icon="download"
+        )
         menu.add(
             tr("Nainstalovat modely ze souboru…"), lambda: self.install_models(), icon="package"
         )
@@ -290,7 +292,6 @@ class MainWindow(QMainWindow):
         self.home_page.models_dir_requested.connect(self.change_models_dir)
         self.home_page.work_root_requested.connect(self.change_work_root)
         self.home_page.install_requested.connect(self.install_models)
-        self.home_page.download_requested.connect(self.download_models)
         self.home_page.analysis_requested.connect(lambda: self.nav.setCurrentRow(PAGE_BATCH))
         self.home_page.assessment_requested.connect(lambda: self.nav.setCurrentRow(PAGE_ASSESS))
         self.assess_page.runs_requested.connect(self.new_assessment_from_runs)
@@ -679,6 +680,8 @@ class MainWindow(QMainWindow):
         self.env_page.set_library(self.library)
         self.batch_page.set_library(self.library)
         self.batch_page.set_advanced(self.settings.advanced)
+        self.env_page.set_advanced(self.settings.advanced)
+        self.download_action.setVisible(self.settings.advanced)
         self.protocols_page.set_library(self.library)
         self.results_page.set_library(self.library)
         self.assessment_page.set_library(self.library)

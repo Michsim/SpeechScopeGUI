@@ -12,7 +12,8 @@ Stránka sama nic nepočítá, jen volá to, co existuje.
 
 Dokud chybí modely, je nad dlaždicemi blok „První nastavení“: složka modelů
 (návrh vedle aplikace) a složka výsledků, obojí jde změnit, a tlačítka na
-instalaci modelů z balíku nebo stažení. Po instalaci blok zmizí.
+instalaci modelů z balíku. Stažení z internetu tu není (21. 12. 2026): nestáhne model
+DDK a klinika má dostat balík; je jen v Prostředí v rozšířeném režimu. Po instalaci blok zmizí.
 """
 
 from __future__ import annotations
@@ -156,7 +157,6 @@ class HomePage(QWidget):
     models_dir_requested = Signal()  # uživatel chce změnit složku modelů
     work_root_requested = Signal()  # … a složku výsledků
     install_requested = Signal()  # modely ze souboru (balík)
-    download_requested = Signal()  # stažení z internetu
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -332,10 +332,7 @@ class HomePage(QWidget):
         self.install_btn = QPushButton(tr("Modely ze souboru…"))
         theme.set_role(self.install_btn, "primary")
         self.install_btn.clicked.connect(self.install_requested)
-        self.download_btn = QPushButton(tr("Stáhnout modely…"))
-        self.download_btn.clicked.connect(self.download_requested)
         setup_buttons.addWidget(self.install_btn)
-        setup_buttons.addWidget(self.download_btn)
         setup_layout.addLayout(setup_buttons)
         layout.addWidget(self.setup)
         self.setup.hide()
@@ -615,7 +612,6 @@ class HomePage(QWidget):
         shown = shown and not self._dismissed
         self.setup.setVisible(shown)
         self.install_btn.setEnabled(self._library_ok)
-        self.download_btn.setEnabled(self._library_ok)
         if not self._library_ok:
             note = tr("Napřed je třeba v Nastavení ukázat na knihovnu SpeechScope.")
         elif self._models_present:
@@ -623,7 +619,7 @@ class HomePage(QWidget):
         else:
             note = tr(
                 "Modely zatím nejsou nainstalované. Nainstalujte je z balíku "
-                "(zip z USB nebo sdíleného disku), nebo je stáhněte z internetu."
+                "(zip z USB nebo sdíleného disku)."
             )
         self.setup_note.setText(note)
 

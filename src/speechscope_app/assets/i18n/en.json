@@ -391,7 +391,7 @@
   "Modely už jsou nainstalované": "Models already installed",
   "Modely už jsou nainstalované, nic se nedělalo.": "Models are already installed, nothing was done.",
   "Modely zatím nejsou nainstalované.": "Models are not installed yet.",
-  "Modely zatím nejsou nainstalované. Nainstalujte je z balíku (zip z USB nebo sdíleného disku), nebo je stáhněte z internetu.": "Models are not installed yet. Install them from a bundle (zip from USB or a shared drive), or download them from the internet.",
+  "Modely zatím nejsou nainstalované. Nainstalujte je z balíku (zip z USB nebo sdíleného disku).": "Models are not installed yet. Install them from a pack (a zip from a USB drive or a shared disk).",
   "Modely ze souboru…": "Models from a file…",
   "Měření, která to potřebují, zůstanou prázdná. Řeší se na Prostředí.": "Measures that need it will stay empty. Fix it on the Environment page.",
   "Měřítko:": "Scale:",
