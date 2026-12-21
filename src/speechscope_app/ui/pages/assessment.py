@@ -147,6 +147,7 @@ BAND_ROLES: dict[str, str] = {"ok": "ok", "warn": "warn", "bad": "missing"}
 SIDE_MIN = 1000  # od této šířky obsahu je pavouk vedle stromu (podoba A, 20. 12. 2026)
 SIDE_CHART_HEIGHT = 500
 TREE_AXIS = 6  # logický sloupec osy odchylky ve stromu dimenzí (zobrazený před z)
+VISIT_TABS = 4  # tolik vyšetření má záložku, starší jsou pod „starší ▾“
 PENDING_BAND = "pending"  # štítek karty se teprve spočítá (líně, po zobrazení seznamu)
 BADGE_CHUNK = 4  # kolik karet se vyhodnotí v jednom tiku časovače
 OLDEST_VISIT_COLOR = "#c026d3"  # nejstarší ze tří vyšetření v pavouku Vývoje (fialová)
@@ -529,7 +530,7 @@ class AssessmentPage(QWidget):
         right_layout.setSpacing(8)
         # podoba A (20. 12. 2026, mockup https://claude.ai/artifact/CTvi3L22uFugaW2xNUvt1Z):
         # štítek pásma za jménem, vidět jen Zpráva PDF… a Nové vyšetření…, zbytek pod ⋯
-        self.header = StatusHeader(subtitle_below=True, pills_inline=True)
+        self.header = StatusHeader(flat=True)
         self.header.title.setText(tr("Pacient"))
         self.header.subtitle.setText(tr("Vyberte pacienta vlevo, nebo založte nové hodnocení."))
         # počítáno jinými protokoly než vybraná norma: přepočet s protokoly normy
@@ -593,9 +594,8 @@ class AssessmentPage(QWidget):
         self.more_btn.setMenu(self.more_menu)
         self.header.add_button(self.more_btn)
         self.header.top.insertWidget(0, self.back_btn)
-        self.header.buttons.addSpacing(8)
         for widget in (self.position, self.prev_btn, self.next_btn):
-            self.header.add_button(widget)
+            self.header.nav.addWidget(widget)
         for hidden in (self.edit_btn, self.recompute_btn, self.image_btn, self.delete_btn):
             hidden.hide()
         for button in (self.report_btn, self.visit_btn, self.more_btn):
@@ -604,29 +604,31 @@ class AssessmentPage(QWidget):
         # řada vyšetření pacienta: vybrané je modré, ostatní obyčejná, vpravo Nové vyšetření…
         self.visit_bar = QWidget()
         visit_layout = QHBoxLayout(self.visit_bar)
-        visit_layout.setContentsMargins(4, 0, 0, 0)
-        visit_layout.setSpacing(6)
-        visit_label = QLabel(tr("Vyšetření:"))
-        visit_label.setObjectName("muted")
-        visit_layout.addWidget(visit_label)
+        visit_layout.setContentsMargins(0, 0, 0, 0)
+        visit_layout.setSpacing(0)
         self.visit_layout = QHBoxLayout()
-        self.visit_layout.setSpacing(6)
+        self.visit_layout.setSpacing(0)
         visit_layout.addLayout(self.visit_layout)
+        # od pátého vyšetření jsou starší v nabídce, řada záložek by jinak přetekla
+        self.older_btn = QPushButton(tr("starší ▾"))
+        theme.set_role(self.older_btn, "tab")
+        self.older_btn.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0px; }")
+        self.older_menu = Menu(self.older_btn)
+        self.older_btn.setMenu(self.older_menu)
+        visit_layout.addWidget(self.older_btn)
+        self.older_btn.hide()
         self.visit_bar.hide()
         # jeden řádek (20. 12. 2026): data vyšetření, za čarou Vývoj v čase (od dvou vyšetření
         # s datem), vpravo norma jedním řádkem; data zůstávají i ve Vývoji, klik otevře vyšetření
         self.view_bar = QWidget()
         view_layout = QHBoxLayout(self.view_bar)
-        view_layout.setContentsMargins(4, 0, 0, 0)
-        view_layout.setSpacing(6)
+        view_layout.setContentsMargins(0, 0, 0, 0)
+        view_layout.setSpacing(0)
         view_layout.addWidget(self.visit_bar)
-        view_line = QFrame()
-        view_line.setFrameShape(QFrame.Shape.VLine)
-        view_line.setStyleSheet(f"color: {theme.BORDER};")
-        view_layout.addWidget(view_line)
         self.view_visit_btn = QPushButton(tr("Vyšetření"), self.view_bar)
         self.view_visit_btn.hide()  # stav „vyšetření“ nese vybrané datum
         self.view_trend_btn = QPushButton(tr("Vývoj v čase"))
+        theme.set_role(self.view_trend_btn, "tab")
         self.view_group = QButtonGroup(self)
         for button, view in ((self.view_visit_btn, "visit"), (self.view_trend_btn, "trend")):
             button.setCheckable(True)
@@ -700,7 +702,7 @@ class AssessmentPage(QWidget):
         view_layout.addStretch(1)
         # přepínač a řádek Vývoje nad řadou vyšetření: řada se ve Vývoji schovává, a kdyby
         # byla nad přepínačem, přepínač by při každém přepnutí poskočil (31. 10. 2026)
-        right_layout.addWidget(self.view_bar)
+        self.header.tabs.addWidget(self.view_bar)  # záložky pod jménem, nad čarou hlavičky
         self.view_bar.hide()
         outer_layout = right_layout  # ovládání normy se rozbalí pod řádkem, nad rolovanou částí
         right_layout.addWidget(self.trend_bar)
@@ -2157,17 +2159,31 @@ class AssessmentPage(QWidget):
         self.visit_buttons = []
         entries = self._groups[row] if 0 <= row < len(self._groups) else []
         current = self._shown[row][0] if 0 <= row < len(self._shown) else None
+        # záložky: nejnovější `VISIT_TABS` vyšetření, vybrané starší nahradí poslední z nich
+        picked = next(
+            (i for i, e in enumerate(entries) if current is not None and e[0].id == current.id),
+            -1,
+        )
+        shown = list(range(min(len(entries), VISIT_TABS)))
+        if picked >= VISIT_TABS:
+            shown[-1] = picked
+        self.older_menu.clear()
         for index, (assessment, _visit, _missing) in enumerate(entries):
             text = format_visit_date(assessment.date) if assessment.date else tr("bez data")
             if assessment.note:  # poznámka odliší dvě vyšetření téhož dne
                 text += f" · {assessment.note}"
+            if index not in shown:
+                self.older_menu.add(text, lambda i=index: self._select_visit(i))
+                continue
             btn = QPushButton(text)
             btn.setToolTip(visit_subtitle(_visit))
-            chosen = current is not None and assessment.id == current.id and self._view != "trend"
-            theme.set_role(btn, "primary" if chosen else "")
+            theme.set_role(btn, "tab")
+            btn.setCheckable(True)
+            btn.setChecked(index == picked and self._view != "trend")
             btn.clicked.connect(lambda _checked=False, i=index: self._select_visit(i))
             self.visit_layout.addWidget(btn)
             self.visit_buttons.append(btn)
+        self.older_btn.setVisible(len(entries) > len(shown))
         self.visit_bar.setVisible(bool(entries))
 
     def _select_visit(self, index: int) -> None:

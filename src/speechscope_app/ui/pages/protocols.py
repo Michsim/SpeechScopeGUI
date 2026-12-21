@@ -346,12 +346,12 @@ class ProtocolsPage(QWidget):
         right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(12)
 
-        self.header = StatusHeader()
+        self.header = StatusHeader(flat=True)
         self.back_btn = QPushButton(tr("‹ Protokoly"))
         self.back_btn.setFlat(True)
         self.back_btn.setToolTip(tr("Zpět na přehled protokolů (Esc)"))
         self.back_btn.clicked.connect(lambda: self.show_overview())
-        self.header.top.insertWidget(0, self.back_btn, 0, Qt.AlignmentFlag.AlignTop)
+        self.header.top.insertWidget(0, self.back_btn)
         self.edit_btn = QPushButton(tr("Upravit…"))
         self.edit_btn.setToolTip(tr("Výběr feature a parametry protokolu"))
         theme.set_role(self.edit_btn, "primary")
@@ -389,7 +389,7 @@ class ProtocolsPage(QWidget):
         self.next_btn.setToolTip(tr("Další protokol (Alt+→)"))
         self.next_btn.clicked.connect(lambda: self.step(1))
         for widget in (self.position, self.prev_btn, self.next_btn):
-            self.header.add_button(widget)
+            self.header.nav.addWidget(widget)
         right.addWidget(self.header)
 
         # čtyři čísla

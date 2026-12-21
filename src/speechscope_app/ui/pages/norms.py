@@ -499,7 +499,7 @@ class NormsPage(QWidget):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(10)
-        self.header = StatusHeader()
+        self.header = StatusHeader(flat=True)
         self._nav: list[tuple[QLabel, QPushButton, QPushButton]] = []
         self.export_btn = QPushButton(tr("Export…"))
         self.export_btn.setToolTip(tr("Norma jako jeden soubor pro kolegu nebo jiné pracoviště"))
@@ -641,7 +641,7 @@ class NormsPage(QWidget):
         back.setFlat(True)
         back.setToolTip(tr("Zpět na přehled norem (Esc)"))
         back.clicked.connect(lambda: self.show_overview())
-        header.top.insertWidget(0, back, 0, Qt.AlignmentFlag.AlignTop)
+        header.top.insertWidget(0, back)
         position = QLabel("")
         position.setObjectName("muted")
         prev_btn = QPushButton("‹")
@@ -651,7 +651,7 @@ class NormsPage(QWidget):
         next_btn.setToolTip(tr("Další norma (Alt+→)"))
         next_btn.clicked.connect(lambda: self.step(1))
         for widget in (position, prev_btn, next_btn):
-            header.add_button(widget)
+            header.nav.addWidget(widget)
         self._nav.append((position, prev_btn, next_btn))
 
     def _sync_more_menu(self) -> None:
@@ -785,7 +785,7 @@ class NormsPage(QWidget):
         layout = QVBoxLayout(box)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
-        self.plan_header = StatusHeader()
+        self.plan_header = StatusHeader(flat=True)
         self.build_btn = QPushButton(tr("Sestavit z hotových"))
         self.build_btn.setToolTip(tr("Norma jen z dávek, které doběhly"))
         self.build_btn.clicked.connect(lambda: self._plan_action(self.build_requested))

@@ -1689,6 +1689,14 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   význam), úloha (po úlohách dimenze, `set_where_title`, `ItemRowInfo.where`), pacient, norma ± SD, odchylka
   na ose, SD; směr „horší je vyšší / nižší“ je jen v tooltipu řádku. Barvy detailu pacienta zůstávají
   (artboardy 18 až 22 s tlumenými barvami uživatel po srovnání nechtěl).
+  **Hlavička detailu všude jako ve Výsledcích** (21. 12. 2026 večer, týž mockup, artboard 25; uživateli se víc
+  líbila podoba Výsledků než bílá karta, artboard 24 zamítnut; nahrazuje popisy hlavičky jako karty u Pacientů,
+  Norem a Protokolů výše): `StatusHeader(flat=True)` nemá kartu: řádek 1 návrat (`top`), název, vpravo `nav`
+  („i z n“ a šipky); místo pro záložky `tabs` a čára `QFrame#rule`; řádek štítků s tlačítky; podtitul jedním
+  řádkem. Pacient: `view_bar` je v `header.tabs`, data vyšetření a Vývoj v čase jsou podtržené záložky (role
+  `tab`, vybrané `isChecked()`), norma vpravo v jejich řádku; záložku má nejnovějších `VISIT_TABS` = 4 vyšetření,
+  starší jsou v nabídce „starší ▾“ (`older_btn`, `older_menu`), vybrané starší nahradí poslední záložku.
+  Rozpracované hodnocení (`plan_header` na Pacientech) zůstalo kartou.
   **Zbývá z návrhu** (mockup, artboard 2): nadpis karty vždy tučně uvnitř karty (Prostředí má nadpisy nad kartami,
   Protokoly velkými písmeny), části knihovny v Prostředí jako jedna karta s řádky, filtry jako spojený přepínač
   a přepnutí pohledu jako podtržené záložky (Výsledky, Pacienti, Hodnoty), mazání jen v nabídce ⋯ (Normy mají

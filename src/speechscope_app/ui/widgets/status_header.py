@@ -40,7 +40,13 @@ class StatusHeader(QFrame):
 
     `pills_inline=True` (Výsledky › Hodnoty, 31. 10. 2026): štítky hned za nadpisem
     v řádku s tlačítky, ne na vlastním řádku pod podtitulem; karta má dva řádky místo
-    tří a tabulce zůstane víc výšky."""
+    tří a tabulce zůstane víc výšky.
+
+    `flat=True` (detail pacienta, normy a protokolu, 21. 12. 2026, mockup
+    https://claude.ai/artifact/Uv6aJKJjfSXj3ePJy61Kmb artboard 25): hlavička po vzoru
+    detailu běhu ve Výsledcích, bez karty. Řádek 1: návrat (`top`), název, vpravo `nav`
+    („i z n“ a šipky); pod ním místo pro záložky (`tabs`) a čára; řádek štítků s tlačítky;
+    podtitul na jeden řádek; `body`."""
 
     def __init__(
         self,
@@ -48,8 +54,14 @@ class StatusHeader(QFrame):
         *,
         subtitle_below: bool = False,
         pills_inline: bool = False,
+        flat: bool = False,
     ) -> None:
         super().__init__(parent)
+        self.flat = flat
+        self._pill_widgets: list[Pill] = []
+        if flat:
+            self._build_flat()
+            return
         self.setObjectName("card")
         # hlavička je vždy obyčejná bílá karta, stav říkají štítky (theme: card[plain])
         self.setProperty("plain", "true")
@@ -86,6 +98,7 @@ class StatusHeader(QFrame):
             top.addLayout(text, 1)
         self.buttons = QHBoxLayout()
         self.buttons.setSpacing(8)
+        self.nav = self.buttons  # v kartě jsou „i z n“ a šipky za tlačítky
         top.addLayout(self.buttons, 0)
         top.setAlignment(
             self.buttons,
@@ -99,7 +112,49 @@ class StatusHeader(QFrame):
         self.body = QVBoxLayout()
         self.body.setSpacing(4)
         outer.addLayout(self.body)
-        self._pill_widgets: list[Pill] = []
+
+    def _build_flat(self) -> None:
+        self.setObjectName("flat")
+        theme.set_role(self, "neutral")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(8)
+        self.top = QHBoxLayout()
+        self.top.setSpacing(12)
+        self.title = ElidedLabel("")
+        self.title.setObjectName("headline")
+        self.top.addWidget(self.title, 1)
+        self.nav = QHBoxLayout()
+        self.nav.setSpacing(8)
+        self.top.addLayout(self.nav, 0)
+        outer.addLayout(self.top)
+        tabs_box = QVBoxLayout()
+        tabs_box.setSpacing(0)
+        self.tabs = QVBoxLayout()  # stránka sem dá řádek záložek (pacient: vyšetření)
+        self.tabs.setContentsMargins(0, 0, 0, 0)
+        tabs_box.addLayout(self.tabs)
+        rule = QFrame()
+        rule.setObjectName("rule")
+        tabs_box.addWidget(rule)
+        outer.addLayout(tabs_box)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        self.pills = FlowLayout(spacing=6)
+        centered = QVBoxLayout()  # štítky svisle na střed vedle vyšších tlačítek
+        centered.addStretch(1)
+        centered.addLayout(self.pills)
+        centered.addStretch(1)
+        row.addLayout(centered, 1)
+        self.buttons = QHBoxLayout()
+        self.buttons.setSpacing(8)
+        row.addLayout(self.buttons, 0)
+        outer.addLayout(row)
+        self.subtitle = ElidedLabel("")
+        self.subtitle.setObjectName("muted")
+        outer.addWidget(self.subtitle)
+        self.body = QVBoxLayout()
+        self.body.setSpacing(4)
+        outer.addLayout(self.body)
 
     def set_role(self, role: str) -> None:
         """Role zůstává vlastností (testy, stav), hlavička se podle ní nebarví (plain)."""

@@ -629,13 +629,13 @@ def test_patient_card_groups_visits_and_new_visit(qtbot: QtBot, settings: AppSet
     assert page.current_assessment().id == second.id  # uložené vyšetření je vybrané
     assert not page.visit_bar.isHidden() and len(page.visit_buttons) == 2
     assert [b.text() for b in page.visit_buttons] == ["14. 10. 2026", "12. 4. 2026"]
-    assert page.visit_buttons[1].property("role") == "primary"
+    assert page.visit_buttons[1].isChecked()
     assert [e[0].id for e in page.patient_entries()] == [first.id, second.id]
 
     # přepnutí v řadě vyšetření a výběr podle id
     page.visit_buttons[0].click()
     assert page.current_assessment().id == first.id and page.current_visit().count("phonation") == 1
-    assert page.visit_buttons[0].property("role") == "primary"
+    assert page.visit_buttons[0].isChecked()
     assert page.select_assessment(second.id) and page.current_assessment().id == second.id
     assert page.current_visit().count("reading") == 1
     # štítek karty patří poslednímu vyšetření, i když je vybrané starší
@@ -716,9 +716,9 @@ def test_trend_view_for_patient_with_two_visits(qtbot: QtBot, settings: AppSetti
     assert page.view() == "trend" and not page.trend_panel.isHidden() and page.middle.isHidden()
     # data zůstávají i ve Vývoji, žádné není vybrané; klik na datum otevře to vyšetření
     assert not page.visit_bar.isHidden() and len(page.visit_buttons) == 2
-    assert all(b.property("role") != "primary" for b in page.visit_buttons)
+    assert not any(b.isChecked() for b in page.visit_buttons)
     page.visit_buttons[1].click()
-    assert page.view() == "visit" and page.visit_buttons[1].property("role") == "primary"
+    assert page.view() == "visit" and page.visit_buttons[1].isChecked()
     page.set_view("trend")
     assert page.bottom.isHidden() and not page.trend_bar.isHidden()
     timeline = page.timeline()

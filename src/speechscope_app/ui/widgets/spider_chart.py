@@ -148,13 +148,21 @@ class SpiderChart(QWidget):
         # místo na popisky: vodorovně nejdelší název, svisle dva řádky (název a SD)
         label_w = max(metrics.horizontalAdvance(a.label) for a in self._axes)
         width = float(label_w + 8)
-        radius = max(
-            20.0,
-            min(rect.width() / 2 - label_w - 22, rect.height() / 2 - 2 * metrics_h - 18),
-        )
-        center = QPointF(rect.center())
         n = len(self._axes)
         step = 2 * math.pi / n
+        # poloměr podle místa, které každý popisek opravdu potřebuje na své ose (21. 12. 2026):
+        # dřív se od půlky šířky odečetl nejdelší název, takže „Spontánní řeč · akustika“
+        # na šikmé ose zmenšila pavouka po úlohách na třetinu
+        radius = rect.height() / 2 - 2 * metrics_h - 18
+        for i, axis in enumerate(self._axes):
+            cos = abs(math.cos(-math.pi / 2 + i * step))
+            text_w = metrics.horizontalAdvance(axis.label) + 8
+            if cos > 0.3:  # popisek vedle konce osy
+                radius = min(radius, (rect.width() / 2 - 6 - text_w) / cos - 10)
+            elif text_w / 2 > rect.width() / 2 - 6:  # popisek na střed nad nebo pod osou
+                radius = min(radius, 20.0)
+        radius = max(20.0, radius)
+        center = QPointF(rect.center())
 
         inward = self._orientation == INWARD
 
