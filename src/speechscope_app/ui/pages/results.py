@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -45,6 +45,7 @@ from ...backend.library import FeatureInfo, Library, LibraryError
 from ...backend.results import failed_paths
 from ...backend.work import CUT_DIR, PREPARE_OUTPUTS
 from ...i18n import tr
+from .. import theme
 from ..file_actions import file_menu
 from ..recording_detail import RecordingDetailDialog, column_index
 from ..widgets.frozen_table import FrozenTableView
@@ -114,6 +115,7 @@ class ResultsPage(QWidget):
         # --- tabulka -------------------------------------------------------------------
         right = QWidget()
         right_layout = QVBoxLayout(right)
+        self._right_layout = right_layout
         right_layout.setContentsMargins(12, 0, 0, 0)
         right_layout.setSpacing(8)
         # stavová karta: název běhu, štítky s počty a tlačítka v jednom řádku, souhrn pod
@@ -216,13 +218,16 @@ class ResultsPage(QWidget):
         self.group_buttons: dict[str, QPushButton] = {}
         self.group_choice = QButtonGroup(self)
         self.group_choice.setExclusive(True)
+        self._chips = False  # v detailu běhu jsou skupiny drobné štítky (`set_embedded`)
+        self.group_layout.setSpacing(6)
+        tools.setSpacing(10)
         tools.addWidget(self.group_bar)
-        tools.addWidget(self.problems_only)
         tools.addStretch(1)
+        tools.addWidget(self.problems_only)
+        # Detail nahrávky se týká vybraného řádku, patří k tabulce, ne k běhu
+        tools.addWidget(self.detail_btn)
         right_layout.addLayout(tools)
-        # akce k běhu patří do stavové karty vedle Otevřít složku, lišta je pak jen filtr
         self.header.add_button(self.rerun_btn)
-        self.header.add_button(self.detail_btn)
 
         self.table_card = QFrame()
         self.table_card.setObjectName("card")
@@ -270,12 +275,15 @@ class ResultsPage(QWidget):
         self.column_card.closed.connect(self.close_card)
         self.column_card.step_requested.connect(self.step_card)
         self.column_card.hide()
-        # statistika sloupce vpravo vedle tabulky (podoba B): tabulka nepřijde o řádky
-        table_row = QHBoxLayout()
-        table_row.setSpacing(8)
-        table_row.addWidget(self.table_card, 1)
-        table_row.addWidget(self.column_card)
-        right_layout.addLayout(table_row, 1)
+        # statistika sloupce je plovoucí karta pod záhlavím sloupce přes tabulku
+        # (21. 12. 2026, mockup artboard 15): tabulce nebere šířku ani řádky; zmizí
+        # klikem do tabulky, druhým klikem na záhlaví nebo Esc
+        right_layout.addWidget(self.table_card, 1)
+        self.column_card.setParent(self.table_card)
+        self.table_card.installEventFilter(self)
+        self.table.viewport().installEventFilter(self)
+        self.table.frozen.viewport().installEventFilter(self)
+        self.table.horizontalScrollBar().valueChanged.connect(lambda _v: self._place_card())
         self.splitter.addWidget(right)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
@@ -286,6 +294,15 @@ class ResultsPage(QWidget):
         historie zůstává skrytá a slouží přehledu jako zdroj seznamu a výběru."""
         self.page_title.hide()
         self.history.hide()
+        # název běhu je v liště detailu nad záložkami; tady jen štítky, tlačítka a souhrn
+        # bez rámečku karty (21. 12. 2026)
+        self.title_label.hide()
+        self.header.setObjectName("flat")
+        self.header.layout().setContentsMargins(0, 0, 0, 0)
+        self._right_layout.setContentsMargins(0, 0, 0, 0)
+        for btn in self.group_buttons.values():
+            theme.set_role(btn, "chip")
+        self._chips = True
         self._outer.setContentsMargins(0, 0, 0, 0)
         self.prefer_running = True  # u vyšetření začít úlohou, která běží
 
@@ -770,6 +787,8 @@ class ResultsPage(QWidget):
             for group in wanted:
                 btn = QPushButton(group_short(group) if group else tr("vše"))
                 btn.setCheckable(True)
+                if self._chips:
+                    theme.set_role(btn, "chip")
                 btn.setToolTip(contract.GROUP_LABELS.get(group, group) if group else "")
                 btn.clicked.connect(lambda _c=False, g=group: self.set_feature_group(g))
                 self.group_choice.addButton(btn)
@@ -825,9 +844,37 @@ class ResultsPage(QWidget):
         self._card_key = key
         model.set_highlight(key)
         self._update_card()
-        self.column_card.show()
         self.table.scrollTo(model.index(0, model.position(key)))
+        self.column_card.adjustSize()
+        self.column_card.show()
+        self.column_card.raise_()
+        self._place_card()
         return True
+
+    def _place_card(self) -> None:
+        """Karta pod záhlaví svého sloupce, pravým okrajem k němu, uvnitř karty tabulky."""
+        model = self.table.model()
+        if self.column_card.isHidden() or not isinstance(model, ValuesModel):
+            return
+        position = model.position(self._card_key)
+        if position < 0:
+            return
+        header = self.table.horizontalHeader()
+        right = header.sectionViewportPosition(position) + header.sectionSize(position)
+        point = header.viewport().mapTo(self.table_card, QPoint(right, header.height() + 2))
+        card = self.column_card
+        x = max(8, min(point.x() - card.width(), self.table_card.width() - card.width() - 8))
+        # nízká tabulka: karta se posune nahoru přes záhlaví, ať se neořízne dole
+        y = max(4, min(point.y(), self.table_card.height() - card.height() - 6))
+        card.move(x, y)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: ANN001, N802
+        if not self.column_card.isHidden():
+            if obj is self.table_card and event.type() == QEvent.Type.Resize:
+                self._place_card()
+            elif obj is not self.table_card and event.type() == QEvent.Type.MouseButtonPress:
+                self.close_card()  # klik do tabulky kartu zavře, výběr řádku proběhne dál
+        return super().eventFilter(obj, event)
 
     def close_card(self) -> None:
         self._card_key = ""

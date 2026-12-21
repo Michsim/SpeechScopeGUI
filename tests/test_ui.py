@@ -20,7 +20,6 @@ from speechscope_app.ui.main_window import (
     PAGE_ASSESS,
     PAGE_ASSESSMENT,
     PAGE_BATCH,
-    PAGE_DIMENSIONS,
     PAGE_ENV,
     PAGE_HOME,
     PAGE_NORMS,
@@ -1220,10 +1219,13 @@ def test_home_cards_running_strip_and_norm_warning(
     assert window.nav_labels[PAGE_BATCH] == "Analýza nahrávek"
     assert home.running.isHidden() and not home.idle.isHidden()
     assert not home.norm_warning.isHidden() and "Stará norma" in home.norm_warning.text()
-    assert home.norms_tile.role() == "warn" and "1" in home.norms_tile.text.text()
-    assert "vlastní: 0" in home.protocols_tile.text.text()
-    assert home.quality_tile.text.text() == "výchozí prahy"
-    assert str(settings.work_root) in home.work_tile.text.text()
+    # problém je žlutý pás s tlačítkem; když je prostředí v pořádku, o stavu tu není nic
+    wait_doctor(qtbot, window)
+    assert not home.norm_problem.isHidden() and home.env_problem.isHidden()
+    assert home.quality_text.text().startswith("Výchozí prahy")
+    assert home.work_path.text() == str(settings.work_root)
+    assert home.models_path.text() == str(settings.models_dir)
+    assert home.recent_card.isHidden() and home.recent_titles() == []  # zatím žádný běh
     home.start_btn.click()
     assert window.nav.currentRow() == PAGE_BATCH
     window.nav.setCurrentRow(PAGE_HOME)
@@ -1240,9 +1242,8 @@ def test_home_cards_running_strip_and_norm_warning(
     assert window.nav.currentRow() == PAGE_ASSESSMENT
     for button, target in (
         (home.env_btn, PAGE_ENV),
-        (home.norms_tile.button, PAGE_NORMS),
-        (home.protocols_tile.button, PAGE_PROTOCOLS),
-        (home.dimensions_tile.button, PAGE_DIMENSIONS),
+        (home.norms_btn, PAGE_NORMS),
+        (home.results_btn, PAGE_RESULTS),
     ):
         button.click()
         assert window.nav.currentRow() == target
@@ -1264,6 +1265,10 @@ def test_home_cards_running_strip_and_norm_warning(
     assert home.queue_box.isHidden()
     window._show_progress("")
     assert home.running.isHidden() and not home.idle.isHidden()
+    cancels = []
+    monkeypatch.setattr(window.run_page, "confirm_cancel", lambda: cancels.append(1))
+    home.cancel_btn.click()
+    assert cancels == [1]
     home.run_btn.click()
     assert window.nav.currentRow() == PAGE_RUN
 
@@ -1656,7 +1661,6 @@ def test_meta_table_edit_does_not_rebuild(qtbot: QtBot) -> None:
 
 def test_finished_batch_does_not_pull_away(qtbot: QtBot, settings: AppSettings) -> None:
     """Po dávce: z jiné stránky se nepřepíná, dole se nabídne Otevřít (2. 11. 2026)."""
-    from speechscope_app.ui.main_window import PAGE_PROTOCOLS
 
     window = MainWindow(settings)
     qtbot.addWidget(window)
@@ -1992,3 +1996,24 @@ def test_model_download_only_in_advanced_mode(
     wait_doctor(qtbot, window)
     assert not env.download_btn.isHidden()
     assert window.download_action.isVisible()
+
+
+def test_home_recent_rows_open_the_run(qtbot):
+    """Naposledy dokončeno: řádky s tlačítkem Otevřít, prázdný seznam kartu schová."""
+    from speechscope_app.ui.pages.home import HomePage, RecentEntry
+
+    home = HomePage()
+    qtbot.addWidget(home)
+    opened = []
+    home.recent_requested.connect(opened.append)
+    home.set_recent(
+        [
+            RecentEntry("P-017", "hodnocení", "Fonace · nahrávek: 3", "hotovo", "ok", "dnes", "a"),
+            RecentEntry("Pilot", "analýza", "Čtení", "chyby", "warn", "včera", "b"),
+        ]
+    )
+    assert not home.recent_card.isHidden() and home.recent_titles() == ["P-017", "Pilot"]
+    home.recent_button(1).click()
+    assert opened == ["b"]
+    home.set_recent([])
+    assert home.recent_card.isHidden()

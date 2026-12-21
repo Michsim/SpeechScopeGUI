@@ -48,6 +48,18 @@ def test_norms_page_lists_exports_imports_and_deletes(
     assert page.count() == 2 and page.empty.isHidden()
     assert page.card(0).title.text() == "Malá norma" and page.card(0).pill.text() == "varování: 2"
     assert page.card(1).pill.text() == "připravená"
+    # přehled = tabulka řádků, detail až po dvojkliku nebo Enter (21. 12. 2026)
+    table = page.norm_table
+    assert not page.in_detail() and table.rowCount() == 2
+    assert table.item(0, 0).text() == "Malá norma" and table.item(0, 1).text() == "varování: 2"
+    assert table.item(1, 1).text() == "připravená" and table.item(1, 7).text() == "28. 10. 2026"
+    assert table.item(1, 2).text() == str(page._norms[1].subjects)
+    page.open_row(1)
+    assert page.in_detail() and page.header.title.text() == "Zdravé kontroly"
+    page.step(-1)
+    assert page.header.title.text() == "Malá norma" and table.currentRow() == 0
+    page.show_overview()
+    assert not page.in_detail()
     assert "60 osob · 40 až 85 let · úlohy: 2" in page.card(1).detail.text()
     assert "vznikla 28. 10. 2026" in page.card(1).detail.text()
 

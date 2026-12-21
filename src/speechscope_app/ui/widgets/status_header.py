@@ -51,6 +51,8 @@ class StatusHeader(QFrame):
     ) -> None:
         super().__init__(parent)
         self.setObjectName("card")
+        # hlavička je vždy obyčejná bílá karta, stav říkají štítky (theme: card[plain])
+        self.setProperty("plain", "true")
         theme.set_role(self, "neutral")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(16, 12, 16, 12)
@@ -100,6 +102,7 @@ class StatusHeader(QFrame):
         self._pill_widgets: list[Pill] = []
 
     def set_role(self, role: str) -> None:
+        """Role zůstává vlastností (testy, stav), hlavička se podle ní nebarví (plain)."""
         theme.set_role(self, role)
 
     def add_button(self, widget: QWidget) -> None:

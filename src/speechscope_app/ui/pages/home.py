@@ -1,19 +1,27 @@
-"""Domů: první stránka nabídky, přehled výpočtů a stavu aplikace (19. 11. 2026).
+"""Domů: první stránka nabídky, přehled výpočtů (podoba z 21. 12. 2026).
 
-Do 19. 11. 2026 byl Domů rozcestník se dvěma velkými kartami a průvodcem hodnocení
-v druhém kroku. Hodnocení pacienta má teď vlastní stránku v nabídce (`pages/assess.py`)
-vedle Analýzy nahrávek, takže Domů jen ukazuje: nahoře nadpis a dvě stejná modrá tlačítka
-Nové hodnocení… a Nová analýza… (vedou na ty stránky), pod nimi pruh „právě běží“
-s postupem dávky a frontou, který hlavní okno plní z Výpočtu (když nic neběží, karta
-„Nic se nepočítá“), a dlaždice Stav a nastavení (`StatusTile`): knihovna a modely, normy
-(i varování o změněné feature), protokoly, dimenze, složka výsledků a kontrola kvality,
-každá s tlačítkem na svou stránku nebo dialog. Dole pod čarou Nová norma… a Nastavení….
+Mockup https://claude.ai/artifact/Uv6aJKJjfSXj3ePJy61Kmb, artboardy 9 a 10 (snímky
+`docs/mockups/jednotny-vzhled/` mimo git). Nahoře práce, dole nastavení:
+
+- nadpis a tlačítka Nové hodnocení… (modré) a Nová analýza…;
+- žlutý pás jen při problému: prostředí (`env_problem`, text `status`, tlačítko `env_btn`)
+  a norma se změněnou feature (`norm_problem`, `norm_warning`, `norms_btn`); když je vše
+  v pořádku, o stavu knihovny, modelů a norem tu není nic;
+- karta „Běží a ve frontě“ (`jobs_card`): „Nic se nepočítá.“ (`idle`), nebo pruh běžící
+  dávky (`running`) s frontou, obojí plní hlavní okno z Výpočtu;
+- karta „Naposledy dokončeno“ (`recent_card`, `set_recent`): tři poslední hotové výpočty
+  s tlačítkem Otevřít;
+- u spodního okraje pod čarou Nastavení dvě karty: Složky (výsledky s volným místem,
+  modely) a Kontrola kvality nahrávek (Prahy…), vedle čáry Nastavení aplikace….
+
+Dlaždice Stav a nastavení (knihovna, normy, protokoly, dimenze) a dolní lišta s Novou
+normou… zmizely: totéž je v levé liště. Všude obdélníková tlačítka, žádné odkazy v textu.
 Stránka sama nic nepočítá, jen volá to, co existuje.
 
-Dokud chybí modely, je nad dlaždicemi blok „První nastavení“: složka modelů
-(návrh vedle aplikace) a složka výsledků, obojí jde změnit, a tlačítka na
-instalaci modelů z balíku. Stažení z internetu tu není (21. 12. 2026): nestáhne model
-DDK a klinika má dostat balík; je jen v Prostředí v rozšířeném režimu. Po instalaci blok zmizí.
+Dokud chybí modely, je pod kartou výpočtů blok „První nastavení“: složka modelů
+(návrh vedle aplikace) a složka výsledků, obojí jde změnit, a instalace modelů z balíku.
+Stažení z internetu tu není (21. 12. 2026): nestáhne model DDK a klinika má dostat balík;
+je jen v Prostředí v rozšířeném režimu. Po instalaci blok zmizí.
 """
 
 from __future__ import annotations
@@ -66,6 +74,19 @@ class QueueEntry:
     warn: bool = False  # norma: štítek žlutě, bývá dlouhá
 
 
+@dataclass(frozen=True, slots=True)
+class RecentEntry:
+    """Řádek „Naposledy dokončeno“: hotový běh, vyšetření pacienta nebo norma."""
+
+    title: str
+    kind: str  # hodnocení, analýza, norma
+    text: str  # úlohy a počet nahrávek
+    status: str  # štítek stavu (hotovo, chyby…)
+    role: str  # role štítku stavu
+    when: str
+    key: object = None  # co hlavní okno otevře (`recent_requested`)
+
+
 class FolderRow:
     """Řádek „Modely   C:\\…\\models   [Změnit…]“ v mřížce."""
 
@@ -88,69 +109,58 @@ class FolderRow:
         self.path.setToolTip(str(path))
 
 
-DOT_COLORS = {"ok": theme.OK, "warn": theme.WARN, "missing": theme.MISSING}
+def _caps(label: QLabel) -> QLabel:
+    """Šedý nadpis velkými písmeny (nadpis skupiny karet, fronta)."""
+    label.setObjectName("muted")
+    font = label.font()
+    font.setBold(True)
+    font.setCapitalization(font.Capitalization.AllUppercase)
+    label.setFont(font)
+    return label
 
 
-class StatusTile(QFrame):
-    """Dlaždice stavu: tečka, název, jeden řádek textu a tlačítko, které vede dál."""
+def _card(title: str) -> tuple[QFrame, QVBoxLayout, QHBoxLayout]:
+    """Karta s tučným nadpisem vlevo nahoře; vrátí i řádek nadpisu pro tlačítko vpravo."""
+    frame = QFrame()
+    frame.setObjectName("card")
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(16, 12, 16, 12)
+    layout.setSpacing(8)
+    head = QHBoxLayout()
+    head.setSpacing(10)
+    label = QLabel(title)
+    label.setObjectName("card_title")
+    head.addWidget(label, 1)
+    layout.addLayout(head)
+    return frame, layout, head
 
-    def __init__(self, title: str, button: str, *, wrap: bool = False) -> None:
-        super().__init__()
-        self.setObjectName("card")
-        # název a tlačítko v řádku, text pod nimi přes celou šířku (v úzkém okně se
-        # vedle tlačítka nevešel); volné místo zůstává dole
-        self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(16, 12, 12, 12)
-        self.grid.setHorizontalSpacing(12)
-        self.grid.setVerticalSpacing(2)
-        self.grid.setColumnStretch(1, 1)
-        self.dot = QLabel("")
-        self.dot.setFixedSize(10, 10)
-        self.grid.addWidget(self.dot, 0, 0)
-        self.title = QLabel(title)
-        self.title.setObjectName("card_title")
-        self.grid.addWidget(self.title, 0, 1)
-        self.button = QPushButton(button)
-        self.grid.addWidget(self.button, 0, 2)
-        # stav prostředí je věta a zalomí se; cesty a počty se zkrátí výpustkou
-        self.text: QLabel = QLabel("") if wrap else ElidedLabel("")
-        self.text.setWordWrap(wrap)
-        self.text.setObjectName("muted")
-        self._lines = 0
-        self.add_line(self.text)
-        self._role = ""
-        self.set_role("")
 
-    def set_role(self, role: str) -> None:
-        """Barva tečky: ok, warn, missing; cokoli jiného šedá (jen informace)."""
-        self._role = role
-        color = DOT_COLORS.get(role, "#9ca3af")
-        self.dot.setStyleSheet(f"background: {color}; border-radius: 5px;")
-
-    def add_line(self, widget: QWidget) -> None:
-        """Další řádek pod názvem přes celou šířku dlaždice."""
-        self.grid.setRowStretch(self._lines + 1, 0)
-        self._lines += 1
-        self.grid.addWidget(widget, self._lines, 1, 1, 2)
-        self.grid.setRowStretch(self._lines + 1, 1)
-
-    def role(self) -> str:
-        return self._role
-
-    def set_text(self, text: str) -> None:
-        self.text.setText(text)
+def _problem(button: str) -> tuple[QFrame, QLabel, QPushButton]:
+    """Žlutý pás s jednou větou a tlačítkem na stránku, kde se problém řeší."""
+    frame = QFrame()
+    frame.setObjectName("card")
+    theme.set_role(frame, "warn")
+    layout = QHBoxLayout(frame)
+    layout.setContentsMargins(16, 8, 12, 8)
+    layout.setSpacing(12)
+    text = QLabel("")
+    text.setWordWrap(True)
+    layout.addWidget(text, 1)
+    btn = QPushButton(button)
+    layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignVCenter)
+    return frame, text, btn
 
 
 class HomePage(QWidget):
     assessment_requested = Signal()  # Nové hodnocení… → stránka Hodnocení pacienta
     analysis_requested = Signal()  # Analýza nahrávek → stránka Analýza
-    norm_requested = Signal()  # Nová norma… → průvodce Nová norma
     environment_requested = Signal()  # stránka Prostředí
     norms_requested = Signal()  # stránka Normy (varování o změněné feature)
-    protocols_requested = Signal()  # stránka Protokoly
-    dimensions_requested = Signal()  # stránka Dimenze
+    recent_requested = Signal(object)  # Otevřít u „Naposledy dokončeno“: klíč položky
+    work_open_requested = Signal()  # složka výsledků v Průzkumníku
     quality_requested = Signal()  # dialog Prahy kontroly kvality
     settings_requested = Signal()  # dialog Nastavení
+    cancel_requested = Signal()  # Zrušit… u běžící dávky (potvrzení řeší Výpočet)
     run_requested = Signal()  # stránka Výpočet (pruh „právě běží“)
     queue_requested = Signal()  # „Zobrazit vše ve Výsledcích“: přehled s frontou
     queue_remove_requested = Signal(object)  # řádek fronty ✕: indexy dávek (tuple[int, ...])
@@ -171,11 +181,8 @@ class HomePage(QWidget):
         self.headline = QLabel(tr("Přehled"))
         self.headline.setObjectName("page_title")
         titles.addWidget(self.headline)
-        self.intro = QLabel(tr("Co se právě počítá a v jakém stavu je aplikace."))
-        self.intro.setObjectName("muted")
-        titles.addWidget(self.intro)
         head.addLayout(titles, 1)
-        # obě tlačítka stejně modrá (rozhodnutí uživatele 19. 11. 2026)
+        # obě tlačítka stejně modrá (rozhodnutí uživatele 19. 11. a znovu 21. 12. 2026)
         self.assess_btn = QPushButton(tr("Nové hodnocení…"))
         self.assess_btn.setToolTip(
             tr(
@@ -198,26 +205,22 @@ class HomePage(QWidget):
         head.addWidget(self.start_btn, 0, Qt.AlignmentFlag.AlignBottom)
         layout.addLayout(head)
 
-        # --- nic neběží ------------------------------------------------------------------
-        self.idle = QFrame()
-        self.idle.setObjectName("card")
-        idle_layout = QVBoxLayout(self.idle)
-        idle_layout.setContentsMargins(16, 12, 16, 12)
-        idle_layout.setSpacing(2)
-        idle_title = QLabel(tr("Nic se nepočítá"))
-        idle_title.setObjectName("card_title")
-        idle_layout.addWidget(idle_title)
-        self.idle_text = QLabel(
-            tr(
-                "Začněte hodnocením pacienta nebo analýzou nahrávek. "
-                'Hotové běhy jsou ve <a href="results">Výsledcích ›</a>'
-            )
-        )
-        self.idle_text.setObjectName("muted")
-        self.idle_text.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
-        self.idle_text.linkActivated.connect(lambda _href: self.queue_requested.emit())
-        idle_layout.addWidget(self.idle_text)
-        layout.addWidget(self.idle)
+        # --- problémy: jen když nějaký je -----------------------------------------------------
+        self.env_problem, self.status, self.env_btn = _problem(tr("Prostředí"))
+        self.env_btn.clicked.connect(self.environment_requested)
+        layout.addWidget(self.env_problem)
+        self.norm_problem, self.norm_warning, self.norms_btn = _problem(tr("Normy"))
+        self.norms_btn.clicked.connect(self.norms_requested)
+        layout.addWidget(self.norm_problem)
+        self.norm_problem.hide()
+        self.norm_warning.hide()
+
+        # --- běží a ve frontě ----------------------------------------------------------------
+        self.jobs_card, jobs_layout, _jobs_head = _card(tr("Běží a ve frontě"))
+        self.idle = QLabel(tr("Nic se nepočítá."))
+        self.idle.setObjectName("muted")
+        jobs_layout.addWidget(self.idle)
+        layout.addWidget(self.jobs_card)
 
         # --- právě běží ------------------------------------------------------------------
         self.running = QFrame()
@@ -251,9 +254,13 @@ class HomePage(QWidget):
         self.running_bar.setRange(0, 0)
         run_text.addWidget(self.running_bar)
         run_layout.addLayout(run_text, 1)
-        self.run_btn = QPushButton(tr("Výpočet"))
+        self.run_btn = QPushButton(tr("Průběh"))
         self.run_btn.clicked.connect(self.run_requested)
         run_layout.addWidget(self.run_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.cancel_btn = QPushButton(tr("Zrušit…"))
+        self.cancel_btn.setToolTip(tr("Zastaví výpočet po potvrzení; hotové nahrávky zůstanou."))
+        self.cancel_btn.clicked.connect(self.cancel_requested)
+        run_layout.addWidget(self.cancel_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         # fronta pod pruhem (3. 11. 2026, podoba A): nejvýš QUEUE_ROWS řádků, dávky
         # jednoho hodnocení či normy jako jeden řádek, ✕ vyndá z fronty
         self.queue_box = QWidget()
@@ -261,12 +268,7 @@ class HomePage(QWidget):
         queue_layout.setContentsMargins(0, 4, 0, 0)
         queue_layout.setSpacing(0)
         queue_head = QHBoxLayout()
-        self.queue_title = QLabel("")
-        self.queue_title.setObjectName("muted")
-        caps = self.queue_title.font()
-        caps.setBold(True)
-        caps.setCapitalization(caps.Capitalization.AllUppercase)
-        self.queue_title.setFont(caps)
+        self.queue_title = _caps(QLabel(""))
         queue_head.addWidget(self.queue_title)
         queue_head.addStretch(1)
         self.queue_finish = QLabel("")
@@ -276,15 +278,14 @@ class HomePage(QWidget):
         self.queue_rows = QVBoxLayout()
         self.queue_rows.setSpacing(0)
         queue_layout.addLayout(self.queue_rows)
-        self.queue_more = QLabel("")
-        self.queue_more.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self.queue_more.linkActivated.connect(lambda _link: self.queue_requested.emit())
-        queue_layout.addWidget(self.queue_more)
+        self.queue_more = QPushButton("")
+        self.queue_more.clicked.connect(lambda: self.queue_requested.emit())
+        queue_layout.addWidget(self.queue_more, 0, Qt.AlignmentFlag.AlignRight)
         running_box.addWidget(self.queue_box)
         self.queue_box.hide()
         self._queue_widgets: list[QWidget] = []
         self._queue_shown: list[QueueEntry] = []
-        layout.addWidget(self.running)
+        jobs_layout.addWidget(self.running)
         self.running.hide()
 
         # --- první nastavení (jen dokud chybí modely) ---------------------------------------
@@ -337,79 +338,87 @@ class HomePage(QWidget):
         layout.addWidget(self.setup)
         self.setup.hide()
 
-        # --- stav a nastavení --------------------------------------------------------------
-        self.tiles_title = QLabel(tr("Stav a nastavení"))
-        self.tiles_title.setObjectName("muted")
-        caps = self.tiles_title.font()
-        caps.setBold(True)
-        caps.setCapitalization(caps.Capitalization.AllUppercase)
-        self.tiles_title.setFont(caps)
-        layout.addWidget(self.tiles_title)
-        tiles = QGridLayout()
-        tiles.setSpacing(12)
-        self.env_tile = StatusTile(tr("Knihovna a modely"), tr("Prostředí"), wrap=True)
-        self.norms_tile = StatusTile(tr("Normy"), tr("Normy"))
-        self.protocols_tile = StatusTile(tr("Protokoly"), tr("Protokoly"))
-        self.dimensions_tile = StatusTile(tr("Dimenze"), tr("Dimenze"))
-        self.work_tile = StatusTile(tr("Složka výsledků"), tr("Změnit…"))
-        self.quality_tile = StatusTile(tr("Kontrola kvality"), tr("Prahy…"))
-        self.tiles = (
-            self.env_tile,
-            self.norms_tile,
-            self.protocols_tile,
-            self.dimensions_tile,
-            self.work_tile,
-            self.quality_tile,
-        )
-        for index, tile in enumerate(self.tiles):
-            tiles.addWidget(tile, index // 3, index % 3)
-            tiles.setColumnStretch(index % 3, 1)
-        layout.addLayout(tiles)
-        self.status = self.env_tile.text
-        self.env_btn = self.env_tile.button
-        self.env_btn.clicked.connect(self.environment_requested)
-        self.norms_tile.button.clicked.connect(self.norms_requested)
-        self.protocols_tile.button.clicked.connect(self.protocols_requested)
-        self.dimensions_tile.button.clicked.connect(self.dimensions_requested)
-        self.work_tile.button.clicked.connect(self.work_root_requested)
-        self.quality_tile.button.clicked.connect(self.quality_requested)
-        # varování o normě se změněnou feature: druhý řádek dlaždice Normy
-        self.norm_warning = QLabel("")
-        self.norm_warning.setObjectName("muted")
-        self.norm_warning.setWordWrap(True)
-        self.norm_warning.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
-        self.norm_warning.linkActivated.connect(lambda _href: self.norms_requested.emit())
-        self.norms_tile.add_line(self.norm_warning)
-        self.norm_warning.hide()
+        # --- naposledy dokončeno ---------------------------------------------------------------
+        self.recent_card, recent_layout, recent_head = _card(tr("Naposledy dokončeno"))
+        self.results_btn = QPushButton(tr("Výsledky"))
+        self.results_btn.setToolTip(tr("Všechny běhy na stránce Výsledky"))
+        self.results_btn.clicked.connect(lambda: self.queue_requested.emit())
+        recent_head.addWidget(self.results_btn)
+        self.recent_rows = QVBoxLayout()
+        self.recent_rows.setSpacing(0)
+        recent_layout.addLayout(self.recent_rows)
+        layout.addWidget(self.recent_card)
+        self.recent_card.hide()
+        self._recent_widgets: list[QWidget] = []
+        self._recent_shown: list[RecentEntry] = []
 
         layout.addStretch(1)
 
-        # --- dole: Nová norma a nastavení -----------------------------------------------------
-        rule = QFrame()
-        rule.setFrameShape(QFrame.Shape.HLine)
-        rule.setObjectName("rule")
-        layout.addWidget(rule)
+        # --- dole: nastavení ---------------------------------------------------------------------
         bottom = QHBoxLayout()
-        bottom.setSpacing(14)
-        self.norm_btn = QPushButton(tr("Nová norma…"))
-        self.norm_btn.setToolTip(
-            tr(
-                "Nahrávky zdravých kontrol s věkem a pohlavím. Dělá se jednou za čas, "
-                "hotové normy jsou na stránce Normy."
-            )
-        )
-        self.norm_btn.clicked.connect(self.norm_requested)
-        bottom.addWidget(self.norm_btn)
-        bottom.addStretch(1)
+        bottom.setSpacing(12)
+        bottom.addWidget(_caps(QLabel(tr("Nastavení"))))
+        rule = QFrame()
+        rule.setObjectName("rule")
+        bottom.addWidget(rule, 1)
         self.version = QLabel(tr("aplikace {version}").format(version=__version__))
         self.version.setObjectName("muted")
         bottom.addWidget(self.version)
-        self.settings_btn = QPushButton(tr("Nastavení…"))
+        self.settings_btn = QPushButton(tr("Nastavení aplikace…"))
         self.settings_btn.clicked.connect(self.settings_requested)
         bottom.addWidget(self.settings_btn)
         layout.addLayout(bottom)
 
-        self._norms_role = ""
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        self.folders_card, folders_layout, _folders_head = _card(tr("Složky"))
+        folders = QGridLayout()
+        folders.setHorizontalSpacing(12)
+        folders.setVerticalSpacing(6)
+        folders.setColumnStretch(1, 1)
+        work_title = QLabel(tr("Výsledky"))
+        self.work_path = ElidedLabel("")
+        self.work_path.setObjectName("muted")
+        self.work_open_btn = QPushButton(tr("Otevřít"))
+        self.work_open_btn.setToolTip(tr("Složka výsledků v Průzkumníku"))
+        self.work_open_btn.clicked.connect(self.work_open_requested)
+        self.work_change_btn = QPushButton(tr("Změnit…"))
+        self.work_change_btn.clicked.connect(self.work_root_requested)
+        models_title = QLabel(tr("Modely"))
+        self.models_path = ElidedLabel("")
+        self.models_path.setObjectName("muted")
+        self.models_change_btn = QPushButton(tr("Změnit…"))
+        self.models_change_btn.clicked.connect(self.models_dir_requested)
+        for title in (work_title, models_title):
+            bold = title.font()
+            bold.setBold(True)
+            title.setFont(bold)
+        folders.addWidget(work_title, 0, 0)
+        folders.addWidget(self.work_path, 0, 1)
+        folders.addWidget(self.work_open_btn, 0, 2)
+        folders.addWidget(self.work_change_btn, 0, 3)
+        folders.addWidget(models_title, 1, 0)
+        folders.addWidget(self.models_path, 1, 1, 1, 2)
+        folders.addWidget(self.models_change_btn, 1, 3)
+        folders_layout.addLayout(folders)
+        cards.addWidget(self.folders_card, 3)
+
+        self.quality_card, quality_layout, _quality_head = _card(tr("Kontrola kvality nahrávek"))
+        quality_row = QHBoxLayout()
+        quality_row.setSpacing(12)
+        self.quality_text = QLabel("")
+        self.quality_text.setObjectName("muted")
+        self.quality_text.setWordWrap(True)
+        quality_row.addWidget(self.quality_text, 1)
+        self.quality_btn = QPushButton(tr("Prahy…"))
+        self.quality_btn.clicked.connect(self.quality_requested)
+        quality_row.addWidget(self.quality_btn, 0, Qt.AlignmentFlag.AlignTop)
+        quality_layout.addLayout(quality_row)
+        quality_layout.addStretch(1)
+        cards.addWidget(self.quality_card, 2)
+        layout.addLayout(cards)
+
+        self._env_role = ""
         self._recommend_env = False
         self._library_ok = False
         self._models_present = False
@@ -421,12 +430,10 @@ class HomePage(QWidget):
     def set_folders(self, models_dir: Path, work_root: Path) -> None:
         self.models_row.set_path(models_dir)
         self.work_row.set_path(work_root)
-        work_free = free_bytes(work_root)
-        self.work_tile.set_text(
-            tr("{path} · volných {size}").format(path=work_root, size=format_size(work_free))
-            if work_free is not None
-            else str(work_root)
-        )
+        self.work_path.setText(str(work_root))
+        self.work_path.setToolTip(str(work_root))
+        self.models_path.setText(str(models_dir))
+        self.models_path.setToolTip(str(models_dir))
         free = free_bytes(models_dir)
         if free is None:
             self.space.setText("")
@@ -517,11 +524,7 @@ class HomePage(QWidget):
             self._queue_widgets.append(row)
         hidden = len(entries) - QUEUE_ROWS
         self.queue_more.setText(
-            "<a href='all'>"
-            + tr("+{n} další · Zobrazit vše ve Výsledcích ›").format(n=hidden)
-            + "</a>"
-            if hidden > 0
-            else ""
+            tr("+{n} další · Zobrazit vše ve Výsledcích").format(n=hidden) if hidden > 0 else ""
         )
         self.queue_more.setVisible(hidden > 0)
 
@@ -579,34 +582,76 @@ class HomePage(QWidget):
         self.running_bar.setRange(0, 0)
 
     def set_norm_warnings(self, names: list[str]) -> None:
-        """Normy, kterým se od spočítání změnila feature (odkaz vede na Normy)."""
-        self.norms_tile.set_role("warn" if names else self._norms_role)
-        if not names:
-            self.norm_warning.hide()
-            return
-        self.norm_warning.setText(
-            tr(
-                "Od spočítání normy {names} se v knihovně změnily feature, "
-                '<a href="norms">přepočítejte ji na Normách</a>.'
-            ).format(names=", ".join(f"„{n}“" for n in names))
-        )
-        self.norm_warning.show()
+        """Normy, kterým se od spočítání změnila feature: žlutý pás s tlačítkem Normy."""
+        self.norm_problem.setVisible(bool(names))
+        self.norm_warning.setVisible(bool(names))
+        if names:
+            self.norm_warning.setText(
+                tr(
+                    "Od spočítání normy {names} se v knihovně změnily feature, "
+                    "přepočítejte ji na stránce Normy."
+                ).format(names=", ".join(f"„{n}“" for n in names))
+            )
 
-    def set_overview(
-        self, *, norms: int, builtin: int, custom: int, dimensions: int, quality_custom: bool
-    ) -> None:
-        """Čísla do dlaždic: počet norem, protokolů a os pavouka, vlastní prahy kvality."""
-        self._norms_role = "ok" if norms else ""
-        if self.norm_warning.isHidden():
-            self.norms_tile.set_role(self._norms_role)
-        self.norms_tile.set_text(
-            tr("počet norem: {n}").format(n=norms) if norms else tr("zatím žádná norma")
+    def set_overview(self, *, quality_custom: bool) -> None:
+        """Karta Kontrola kvality: platí výchozí, nebo upravené prahy."""
+        state = tr("Upravené prahy") if quality_custom else tr("Výchozí prahy")
+        self.quality_text.setText(
+            tr("{state} · délka, znělá část, šum (SNR), přebuzení, počet slov").format(state=state)
         )
-        self.protocols_tile.set_text(
-            tr("přibalené: {a} · vlastní: {b}").format(a=builtin, b=custom)
-        )
-        self.dimensions_tile.set_text(tr("osy pavouka: {n}").format(n=dimensions))
-        self.quality_tile.set_text(tr("upravené prahy") if quality_custom else tr("výchozí prahy"))
+
+    def set_recent(self, entries: list[RecentEntry]) -> None:
+        """Naposledy dokončené výpočty (nejnovější první); prázdné = karta se schová."""
+        if entries == self._recent_shown:
+            return
+        self._recent_shown = list(entries)
+        for widget in self._recent_widgets:
+            widget.hide()  # deleteLater maže až z fronty událostí, napřed skrýt
+            widget.deleteLater()
+        self._recent_widgets = []
+        self.recent_card.setVisible(bool(entries))
+        for index, entry in enumerate(entries):
+            row = self._recent_row(entry, first=index == 0)
+            self.recent_rows.addWidget(row)
+            self._recent_widgets.append(row)
+
+    def recent_titles(self) -> list[str]:
+        """Názvy řádků „Naposledy dokončeno“ (pro testy)."""
+        return [e.title for e in self._recent_shown]
+
+    def recent_button(self, row: int) -> QPushButton:
+        return self._recent_widgets[row].findChild(QPushButton, "recent_open")
+
+    def _recent_row(self, entry: RecentEntry, *, first: bool) -> QWidget:
+        row = QFrame()
+        row.setObjectName("recent_row")
+        border = "none" if first else f"1px solid {theme.BORDER}"
+        row.setStyleSheet(f"#recent_row {{ border: none; border-top: {border}; }}")
+        row.setMinimumHeight(44)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 4, 0, 4)
+        layout.setSpacing(10)
+        name = ElidedLabel(entry.title)
+        bold = name.font()
+        bold.setBold(True)
+        name.setFont(bold)
+        name.setMinimumWidth(160)
+        layout.addWidget(name, 2)
+        layout.addWidget(pill(entry.kind, "neutral"), 0, Qt.AlignmentFlag.AlignVCenter)
+        text = ElidedLabel(entry.text)
+        text.setObjectName("muted")
+        layout.addWidget(text, 3)
+        if entry.status:
+            layout.addWidget(pill(entry.status, entry.role), 0, Qt.AlignmentFlag.AlignVCenter)
+        when = QLabel(entry.when)
+        when.setObjectName("muted")
+        layout.addWidget(when)
+        open_btn = QPushButton(tr("Otevřít"))
+        open_btn.setObjectName("recent_open")
+        key = entry.key
+        open_btn.clicked.connect(lambda: self.recent_requested.emit(key))
+        layout.addWidget(open_btn)
+        return row
 
     def _show_setup(self, shown: bool) -> None:
         shown = shown and not self._dismissed
@@ -629,5 +674,10 @@ class HomePage(QWidget):
         theme.set_role(self.env_btn, "primary" if env else "")
 
     def _set_status(self, role: str, text: str) -> None:
+        """Věta o prostředí; pás je vidět jen při problému (role jiná než ok)."""
         self.status.setText(text)
-        self.env_tile.set_role(role)
+        self._env_role = role
+        self.env_problem.setVisible(role != "ok")
+
+    def env_role(self) -> str:
+        return self._env_role

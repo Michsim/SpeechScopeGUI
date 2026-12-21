@@ -323,6 +323,10 @@ class RunHistory(QWidget):
     def entries(self) -> list[Entry]:
         return list(self._entries)
 
+    def all_entries(self) -> list[Entry]:
+        """Běhy, vyšetření a normy bez ohledu na filtr (Domů: naposledy dokončeno)."""
+        return self._grouped()
+
     def count(self) -> int:
         return len(self._entries)
 

@@ -26,6 +26,9 @@ NEUTRAL = "#6b7280"
 NEUTRAL_SOFT = "#f3f4f6"
 BG = "#f4f5f7"
 CARD = "#ffffff"
+SELECTED = "#eff6ff"  # vybraná karta, řádek nebo dlaždice: výplň + tenký modrý rámeček
+NOTICE_WARN = "#fffbeb"  # tónované upozornění (varování)
+NOTICE_BAD = "#fef2f2"  # tónované upozornění (chyba)
 BORDER = "#e5e7eb"
 TEXT = "#1f2937"
 MUTED = "#6b7280"
@@ -86,12 +89,23 @@ QFrame#card {{
     background: {CARD}; border: 1px solid {BORDER}; border-radius: 10px;
 }}
 QFrame#card QLabel {{ background: transparent; border: none; }}
-QFrame#card[role="ok"] {{ border-left: 4px solid {OK}; }}
-QFrame#card[role="missing"] {{ border-left: 4px solid {MISSING}; }}
-QFrame#card[role="warn"] {{ border-left: 4px solid {WARN}; }}
-QFrame#card[role="neutral"] {{ border-left: 4px solid {NEUTRAL}; }}
-QFrame#card[role="selected"] {{ border: 1px solid {ACCENT}; border-left: 4px solid {ACCENT}; }}
-QFrame#card[role="accent"] {{ border-left: 4px solid {ACCENT}; }}
+/* Bez barevného pruhu vlevo (21. 12. 2026, mockup jednotny-vzhled): stav nese štítek
+   u názvu. Karta, která sama je upozornění, má tónované pozadí; „ok“ a „neutral“
+   vypadají jako obyčejná karta. Hlavičky (StatusHeader, plain) se netónují nikdy. */
+QFrame#card[role="warn"] {{ background: {NOTICE_WARN}; border: 1px solid #fcd34d; }}
+QFrame#card[role="missing"] {{ background: {NOTICE_BAD}; border: 1px solid #fca5a5; }}
+QFrame#card[role="accent"] {{ background: {SELECTED}; border: 1px solid #bfdbfe; }}
+QFrame#card[role="selected"] {{ background: {SELECTED}; border: 1px solid {ACCENT}; }}
+QFrame#card[plain="true"] {{ background: {CARD}; border: 1px solid {BORDER}; }}
+/* seznam vlevo (Protokoly, Normy): řádky v jedné kartě s dělicí čarou */
+QListWidget#rows {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 10px; }}
+QFrame#row {{
+    background: transparent; border: none; border-bottom: 1px solid {BORDER}; border-radius: 0;
+}}
+QFrame#row[role="selected"] {{
+    background: {SELECTED}; border: 1px solid {ACCENT}; border-radius: 6px;
+}}
+QFrame#row QLabel {{ background: transparent; border: none; }}
 /* volba v dialogu: celá karta je přepínač */
 QFrame#card[role="option"] {{ border: 1px solid {BORDER}; }}
 QFrame#card[role="chosen"] {{ border: 2px solid {ACCENT}; background: #eff6ff; }}
@@ -144,6 +158,27 @@ QPushButton[role="primary"] {{
 }}
 QPushButton[role="primary"]:hover {{ background: {ACCENT_HOVER}; color: white; }}
 QPushButton[role="primary"]:disabled {{ background: #93c5fd; color: white; }}
+/* záložky pohledu (Hodnoty · Průběh): podtržený text, ne tlačítko */
+QPushButton[role="tab"] {{
+    background: transparent; color: {MUTED}; border: none; border-radius: 0;
+    border-bottom: 2px solid transparent; padding: 6px 2px; margin-right: 14px;
+}}
+QPushButton[role="tab"]:hover {{ background: transparent; color: {TEXT}; }}
+QPushButton[role="tab"]:checked {{
+    background: transparent; color: {ACCENT}; font-weight: 600; border-bottom: 2px solid {ACCENT};
+}}
+QPushButton[role="tab"]:disabled {{ background: transparent; color: #9ca3af; }}
+/* drobný přepínací štítek (skupiny měření nad tabulkou Hodnot) */
+QPushButton[role="chip"] {{
+    background: {CARD}; color: {TEXT}; border: 1px solid {BORDER}; border-radius: 13px;
+    padding: 3px 12px; min-height: 0;
+}}
+QPushButton[role="chip"]:hover {{ background: {SELECTED}; color: {TEXT}; }}
+QPushButton[role="chip"]:checked {{
+    background: {SELECTED}; color: {ACCENT}; border: 1px solid {ACCENT}; font-weight: 600;
+}}
+QFrame#flat {{ background: transparent; border: none; }}
+QFrame#rule {{ background: {BORDER}; border: none; max-height: 1px; min-height: 1px; }}
 QPushButton[role="danger"] {{
     background: {MISSING}; color: white; border: none; font-weight: 600; padding: 7px 18px;
 }}
@@ -230,6 +265,9 @@ def stylesheet(scale: float = 1.0) -> str:
         TEXT=TEXT,
         BG=BG,
         CARD=CARD,
+        SELECTED=SELECTED,
+        NOTICE_WARN=NOTICE_WARN,
+        NOTICE_BAD=NOTICE_BAD,
         BORDER=BORDER,
         MUTED=MUTED,
         ACCENT=ACCENT,

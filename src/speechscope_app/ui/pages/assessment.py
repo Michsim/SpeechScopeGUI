@@ -3415,7 +3415,7 @@ class AssessmentPage(QWidget):
             )
             direction = worse.get(item.item.direction, tr("horší je obojí"))
             where = item.group if by_tasks else tasks.label(item.task)
-            text = " · ".join(part for part in (meaning.rstrip("."), direction, where) if part)
+            text = meaning.rstrip(".")
             value = format_number(item.value) + (
                 f" {unit}" if unit and item.value is not None else ""
             )
@@ -3424,6 +3424,7 @@ class AssessmentPage(QWidget):
                 label += " \u26a0"
             tooltip = (
                 (f"{described}\n" if described != label else "")
+                + f"{direction}\n"
                 + _task_column(item.task, item.item.column)
                 + _versions_tooltip(item)
                 + (f"\n{quality_tip}" if quality_tip else "")
@@ -3431,7 +3432,13 @@ class AssessmentPage(QWidget):
             if item.score is None:
                 infos.append(
                     ItemRowInfo(
-                        label, text, value, note=item.reason, tooltip=tooltip, key=item.task
+                        label,
+                        text,
+                        value,
+                        note=item.reason,
+                        tooltip=tooltip,
+                        key=item.task,
+                        where=where,
                     )
                 )
                 continue
@@ -3443,17 +3450,17 @@ class AssessmentPage(QWidget):
                     label,
                     text,
                     value,
-                    tr("norma {mean} ± {sd}").format(
-                        mean=format_number(item.score.mean), sd=format_number(item.score.sd)
-                    ),
+                    f"{format_number(item.score.mean)} ± {format_number(item.score.sd)}",
                     item.score.z,
                     item.band,
                     z_text,
                     tooltip=tooltip,
                     score_tooltip=_item_z_tooltip(item),
                     key=item.task,
+                    where=where,
                 )
             )
+        self.item_rows.set_where_title(tr("dimenze") if by_tasks else tr("úloha"))
         return infos
 
     def _open_task_recording(self, task: object) -> None:

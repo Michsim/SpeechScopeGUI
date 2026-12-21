@@ -39,6 +39,7 @@ from .. import theme
 from ..cache_dialog import CacheDialog
 from ..widgets.clean_table import card as table_card
 from ..widgets.clean_table import style_table
+from ..widgets.page_head import page_title
 
 NOT_CHECKED = N_("Prostředí zatím nebylo zkontrolováno.")
 NOT_CHECKED_HINT = N_("Stiskni Zkontrolovat nebo F5.")
@@ -143,14 +144,13 @@ class EnvironmentPage(QWidget):
         layout.setSpacing(12)
 
         # hlavička stránky
-        layout.addWidget(_label(tr("Prostředí"), "page_title"))
         layout.addWidget(
-            _label(
+            page_title(
+                tr("Prostředí"),
                 tr(
                     "Kontrola knihovny SpeechScope, modelů a grafické karty. "
                     "Zpracování jde spustit, jen když je připravené to, co protokol potřebuje."
                 ),
-                "page_subtitle",
             )
         )
 

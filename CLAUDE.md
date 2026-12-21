@@ -1629,9 +1629,71 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   v `aboutToShow`), `add_menu`, `section` (šedý nadpis), ikony `ICONS` + ikony levé lišty.
   Výšku řádků dává stylesheet `QMenu#ssMenu::item` v `theme.py`; ostatní QMenu (textová pole,
   Nastavení ▾ v Porovnání) mají z něj bílou kartu bez stínu.
-- **Záměr uživatele ke vzhledu** (řečeno 20. 12. 2026, zatím nezačato, čeká na jeho výběr obrazovek):
-  1) některé obrazovky jsou pořád přeplácané a nepřehledné, chce je zjednodušit; 2) chce **jednotný vzhled**
-  v celé aplikaci, hlavně karty, které se mezi stránkami pořád trochu liší (rámeček, zaoblení, odsazení,
-  nadpis). Které obrazovky a karty myslí, zatím neřekl; začít přehledem rozdílů a mockupem, ne kódem.
+- **Jednotný vzhled** (21. 12. 2026, mockup https://claude.ai/artifact/Uv6aJKJjfSXj3ePJy61Kmb, generátor a snímky
+  před/po v `docs/mockups/jednotny-vzhled/` mimo git; platí pro Free i Team, vzhled se podle edice neliší).
+  Rozhodnuto a **hotovo**: 1) **barevný pruh vlevo u karet zrušen úplně**, stav nese štítek u názvu; role karty
+  v `theme.py`: `ok` a `neutral` = obyčejná karta, `warn` / `missing` / `accent` = tónované upozornění
+  (`NOTICE_WARN`, `NOTICE_BAD`, `SELECTED`), `StatusHeader` je vždy bílý (`plain`, role zůstává jen vlastností);
+  2) **výběr všude stejně**: výplň `theme.SELECTED` a tenký modrý rámeček (karta, řádek seznamu, dlaždice dimenze);
+  3) **vysvětlující věta pod nadpisem stránky je v nápovědě** (`widgets/page_head.py`, `page_title(text, help)`:
+  šedé ⓘ za nadpisem, věta v tooltipu; Protokoly, Normy, Prostředí); 4) **seznam vlevo jako řádky v jedné kartě**
+  (Protokoly, Normy: `QListWidget#rows`, položka `QFrame#row` s dělicí čarou, nadpis úlohy uvnitř karty).
+  Barva skupiny v Porovnání (pruh u karty skupiny) zůstala.
+  **Normy a Protokoly jako přehled + detail** (21. 12. 2026 večer, týž mockup, artboardy 5 až 8; nahrazuje bod 4
+  i popis „vlevo karty, vpravo detail“ u obou stránek výše): `page_stack` = přehled (nadpis, tlačítka stránky,
+  tabulka řádků `style_table(selectable=True)` vysoká podle řádků) a detail přes celou šířku; dvojklik nebo Enter
+  `open_row`, „‹ Normy“ / „‹ Protokoly“ v hlavičce (`StatusHeader.top`) a Esc `show_overview`, „i z n“ se šipkami
+  a Alt+←/→ `step`, `in_detail`, `show_detail`; pravé tlačítko na řádku = nabídka akcí. Skrytý `self.list`
+  s kartami zůstává zdrojem výběru (jako na Pacientech), přehled ho opisuje (`_fill_overview`). Protokoly:
+  `table` po úlohách (nadpis úlohy přes celou šířku, `_row_items`; sloupce původ, feature, sloupců, co potřebuje
+  s chybějící částí červeně, na nahrávku), filtr a hledání nad tabulkou; po kopii, novém protokolu a importu se
+  otevře detail, po smazání přehled. Normy: `norm_table` (stav, osob, ženy / muži, věk, úlohy, jazyk, vznikla),
+  rozpracované normy jsou první řádky téže tabulky (ne zvláštní karta jako v mockupu); detail má modré Přidat
+  kontroly…, Export… a ⋯ s Přepočítat… a Smazat… (`recompute_btn`, `delete_btn` zůstávají skrytá a nesou stav,
+  `_sync_more_menu`); `reload(select=…)` pohled nepřepíná (volá se i na pozadí po dávce).
+  **Domů v nové podobě** (21. 12. 2026 večer, týž mockup, artboardy 9 a 10; snímky `po/domu-*.png`; nahrazuje
+  dlaždice Stav a nastavení, kartu „Nic se nepočítá“ a dolní lištu popsané v sekci Stránky): nadpis Přehled bez
+  věty, Nové hodnocení… i Nová analýza… obě modrá (uživatel: obě stejně); **stav prostředí a norem
+  jen při problému** jako žlutý pás s větou a tlačítkem (`env_problem` s `status` a `env_btn`, `norm_problem`
+  s `norm_warning` a `norms_btn`; `env_role()`), jinak o připravenosti nic; karta „Běží a ve frontě“ (`jobs_card`:
+  `idle` = věta „Nic se nepočítá.“, nebo `running` s tlačítky Průběh `run_btn` a Zrušit… `cancel_btn` →
+  `RunPage.confirm_cancel`, fronta jako dřív, `queue_more` je tlačítko); karta „Naposledy dokončeno“
+  (`recent_card`, `set_recent(RecentEntry…)`, `recent_requested` → `MainWindow._open_recent` → `open_run`; plní
+  `_refresh_recent` po `RunHistory.rebuilt` ze `history.all_entries()` bez běžících, `RECENT_ROWS` = 3,
+  `runs.recent_entry`, bez běhů je karta skrytá); u spodního okraje čára Nastavení s Nastavení aplikace… a dvě
+  karty: Složky (`work_path` bez volného místa, to uživatel vidět nechce; Otevřít `work_open_requested`, Změnit…; `models_path`, Změnit…)
+  a Kontrola kvality nahrávek (`quality_text`, Prahy…). `set_overview` má jen `quality_custom`. Zmizely dlaždice
+  knihovny, norem, protokolů a dimenzí, Nová norma… (je na Normách; `new_norm_from_home` zůstala bez volání)
+  a odkazy v textu: **uživatel chce všude obdélníková tlačítka, ne modré odkazy**. První nastavení beze změny.
+  **Výsledky** (21. 12. 2026 večer, týž mockup, artboard 11; souhrn měření z artboardu 12 uživatel nechtěl):
+  přepnutí na stránku Výsledky ukáže přehled vždy s filtrem Analýzy (`_page_shown`; otevřený detail se nemění,
+  běh hodnocení otevřený odjinud filtr přepne až potom). Detail běhu: název jen v liště nahoře (`crumb` velkým
+  písmem), vpravo „i z n“ (`position`) a ‹ ›; Hodnoty · Průběh jsou podtržené záložky (role tlačítka `tab`
+  v theme, pod nimi čára `QFrame#rule`); vložená `ResultsPage` (`set_embedded`) schová svůj název a rámeček
+  karty (`QFrame#flat`): řádek štítků stavu s tlačítky běhu, pod ním souhrn; skupiny měření jsou drobné štítky
+  (role `chip`), „jen problémové“ a Detail nahrávky… vpravo v řádku hledání. **Záhlaví Hodnot** (artboard 13):
+  název sloupce šířku neroztahuje nad `values_table.LABEL_MAX` = 130 px (delší se zkrátí, celý v tooltipu; platí
+  i pro klinické názvy ve Free); sloupec `acoustic.*`/`linguistic.*`, který katalog nezná, má feature v pruhu
+  a v záhlaví jen konec jména (`_meta`). **Karta sloupce je plovoucí** (artboard 15, podoba B; nahrazuje panel
+  vpravo popsaný u Výsledků): `ColumnCard` je dítě `table_card` se stínem, `ResultsPage._place_card` ji dá pod
+  záhlaví sloupce pravým okrajem k němu (při posunu tabulky a změně velikosti znovu), zavře ji klik do tabulky
+  (`eventFilter`), druhý klik na záhlaví, × nebo Esc (`RunsPage._escape_detail`: napřed karta, pak přehled);
+  tabulce nebere šířku ani řádky.
+  **Pacienti** (21. 12. 2026 večer, týž mockup): pruh stavu v řádku přehledu zmizel i tady, štítek za jménem
+  mají jen provozní stavy (`PatientRowWidget.pill`: počítá se, bez normy), pásmo (v normě, hraniční, mimo normu)
+  je šedý text na konci údajů „muž · 81 let · 1 vyšetření · hraniční“ (rozhodnuto: barevný štítek by svítil skoro
+  u každého pacienta). **Past:** `setVisible(True)` (i `setVisible(podmínka)`) u widgetu, který ještě není
+  v layoutu, ho na okamžik ukáže jako samostatné okno, při každém otevření pacienta přeskočilo okno; widget
+  napřed vložit, pak případně `hide()` (`test_item_rows_do_not_flash_as_windows`). Položky vybrané dimenze (artboard 23, podoba 1; nahrazuje dvouřádkovou podobu E1) jsou jeden
+  řádek se sloupci pod záhlavím (`ItemRows.head`, `headers`, `ITEM_WIDTHS`): položka (zkratka, pod ní drobně
+  význam), úloha (po úlohách dimenze, `set_where_title`, `ItemRowInfo.where`), pacient, norma ± SD, odchylka
+  na ose, SD; směr „horší je vyšší / nižší“ je jen v tooltipu řádku. Barvy detailu pacienta zůstávají
+  (artboardy 18 až 22 s tlumenými barvami uživatel po srovnání nechtěl).
+  **Zbývá z návrhu** (mockup, artboard 2): nadpis karty vždy tučně uvnitř karty (Prostředí má nadpisy nad kartami,
+  Protokoly velkými písmeny), části knihovny v Prostředí jako jedna karta s řádky, filtry jako spojený přepínač
+  a přepnutí pohledu jako podtržené záložky (Výsledky, Pacienti, Hodnoty), mazání jen v nabídce ⋯ (Normy mají
+  plné červené Smazat…), modré tlačítko první ve skupině (Prostředí ho má poslední), jeden řádek s fakty pod
+  nadpisem stránky, jedny okraje karet (16 × 14, mezera 12, zaoblení 10) a seznam Dimenzí jako řádky.
+  Uživatel navíc chce zjednodušit obrazovky, které mu přijdou přeplácané; které to jsou, zatím neřekl.
 - Změny GUI nejdřív navrhnout (text, mockup), pak psát; snímek před
   commitem. Návrhy jsou v `docs/navrh-gui-2.md`.

@@ -236,10 +236,11 @@ def test_manual_assessment_create_score_edit_and_delete(
     assert len(shown) == 1 and page.tree.topLevelItem(shown[0]).text(0) == "Pauzy"
     assert page.tree.topLevelItem(shown[0]).isExpanded() and voice.isHidden()
     assert page.tiles.tile("voice").word.text() == "mimo normu"
-    # položky vybrané dimenze jsou řádky na dva řádky, strom je vidět jen u „všechny položky“
+    # položky vybrané dimenze jsou řádky pod záhlavím sloupců, strom jen u „všechny položky“
     assert page.tree.isHidden() and not page.item_rows.isHidden()
     assert len(page.item_rows.rows) == 1 and page.item_rows.rows[0].info.score is not None
-    assert page.item_rows.rows[0].norm.text().startswith("norma ")
+    assert " ± " in page.item_rows.rows[0].norm.text()  # průměr ± SD pod záhlavím „norma“
+    assert page.item_rows.rows[0].where.text() and page.item_rows.headers[1].text() == "úloha"
     assert page.tiles.tile("syntax").info.score is None
     assert page.expand_all_btn.isHidden()
     page.all_items_btn.click()  # všechny položky: strom všech dimenzí, žádná dlaždice vybraná
@@ -1079,3 +1080,40 @@ def test_patient_norm_menu_header_and_recompute_by_norm(
         "reading": reading.name,
     }
     assert plan.norm == "Norma s protokoly"
+
+
+def test_item_rows_do_not_flash_as_windows(qtbot, qapp) -> None:
+    """Řádek položky nesmí při stavbě ukázat žádný widget jako samostatné okno
+    (`setVisible(True)` před vložením do layoutu: při každém otevření pacienta bliklo okno)."""
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QWidget
+
+    from speechscope_app.ui.widgets.dimension_tiles import ItemRowInfo, ItemRows
+
+    class Spy(QObject):
+        seen: list[str] = []
+
+        def eventFilter(self, obj, event):  # noqa: ANN001, N802
+            if event.type() == QEvent.Type.Show and isinstance(obj, QWidget) and obj.isWindow():
+                self.seen.append(type(obj).__name__)
+            return False
+
+    rows = ItemRows()
+    qtbot.addWidget(rows)
+    rows.show()
+    spy = Spy()
+    qapp.installEventFilter(spy)
+    try:
+        rows.set_rows(
+            [
+                ItemRowInfo(
+                    "F0 SD", "melodie řeči", "1,8 půltóny", "2,4 ± 0,5", 1.1, "warn", "+1,1 SD"
+                ),
+                ItemRowInfo("DPI", "", "342 ms", note="norma nemá hodnotu"),
+            ]
+        )
+        qapp.processEvents()
+    finally:
+        qapp.removeEventFilter(spy)
+    assert spy.seen == []
+    assert not rows.rows[0].text.isHidden() and rows.rows[1].text.isHidden()

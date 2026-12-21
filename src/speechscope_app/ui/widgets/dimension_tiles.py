@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ...i18n import tr
 from .. import theme
 from .dimension_tree import BAND_STRONG, DeviationAxis
 from .elided_label import ElidedLabel
@@ -108,8 +109,9 @@ class DimensionTile(QPushButton):
             f"DimensionTile {{ background: {theme.CARD}; border: 1px solid {theme.BORDER};"
             " border-radius: 10px; text-align: left; }"
             f"DimensionTile:hover {{ border-color: {theme.ACCENT}; }}"
-            f"DimensionTile:checked {{ border: 2px solid {theme.ACCENT};"
-            f" background: {theme.CARD}; }}"
+            # výběr jako všude: světle modrá výplň a tenký modrý rámeček
+            f"DimensionTile:checked {{ border: 1px solid {theme.ACCENT};"
+            f" background: {theme.SELECTED}; }}"
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -232,10 +234,18 @@ class ItemRowInfo:
     tooltip: str = ""
     score_tooltip: str = ""
     key: object = None  # stránka si podle něj najde nahrávku (dvojklik)
+    where: str = ""  # úloha, ze které se měřilo (po úlohách dimenze)
+
+
+# šířky sloupců řádku položky (úloha, pacient, norma, osa, SD); název bere zbytek
+ITEM_WIDTHS = (130, 120, 130, 230, 96)
 
 
 class ItemRow(QFrame):
-    """Položka na dva řádky (podoba E1): název a význam, pod tím hodnota, norma, osa a SD."""
+    """Položka na jeden řádek se sloupci zarovnanými pod záhlavím (21. 12. 2026, mockup
+    https://claude.ai/artifact/Uv6aJKJjfSXj3ePJy61Kmb, artboard 23, podoba 1): zkratka
+    a pod ní drobně význam, úloha, hodnota pacienta, norma ± SD, osa a SD. Dřív dva řádky
+    (podoba E1) s osou a SD u pravého okraje."""
 
     activated = Signal(object)
 
@@ -243,56 +253,65 @@ class ItemRow(QFrame):
         super().__init__()
         self.info = info
         self.setObjectName("itemRow")
-        border = "none" if first else f"1px solid {theme.BORDER}"
         self.setStyleSheet(
-            f"#itemRow {{ border: none; border-top: {border}; }}"
+            f"#itemRow {{ border: none; border-top: 1px solid {theme.BORDER}; }}"
             " #itemRow QLabel { background: transparent; }"
         )
         self.setToolTip(info.tooltip)
         color = BAND_STRONG.get(info.band, theme.MUTED)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 12, 4, 12)
-        layout.setSpacing(6)
-        top = QHBoxLayout()
-        top.setSpacing(12)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 8, 4, 8)
+        layout.setSpacing(12)
+        names = QVBoxLayout()
+        names.setSpacing(0)
         self.name = QLabel(info.name)
-        self.name.setStyleSheet(f"font-size: 13pt; font-weight: 700; color: {color};")
-        top.addWidget(self.name)
+        self.name.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {color};")
+        names.addWidget(self.name)
         self.text = ElidedLabel(info.text)
-        self.text.setStyleSheet(f"font-size: 11pt; color: {theme.MUTED};")
-        top.addWidget(self.text, 1)
-        layout.addLayout(top)
-        bottom = QHBoxLayout()
-        bottom.setSpacing(18)
+        self.text.setStyleSheet(f"font-size: 9.5pt; color: {theme.MUTED};")
+        names.addWidget(self.text)
+        if not info.text:  # setVisible(True) u widgetu bez rodiče by bliklo jako samostatné okno
+            self.text.hide()
+        layout.addLayout(names, 1)
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        self.where = QLabel(info.where)
+        self.where.setToolTip(info.where)
+        self.where.setStyleSheet(f"color: {theme.MUTED};")
+        self.where.setFixedWidth(ITEM_WIDTHS[0])
+        layout.addWidget(self.where)
         self.value = QLabel(info.value)
-        self.value.setStyleSheet("font-size: 12pt; font-weight: 600;")
-        bottom.addWidget(self.value)
+        self.value.setStyleSheet("font-weight: 600;")
+        self.value.setFixedWidth(ITEM_WIDTHS[1])
+        self.value.setAlignment(right)
+        layout.addWidget(self.value)
         self.norm = QLabel(info.norm)
-        self.norm.setStyleSheet(f"font-size: 11pt; color: {theme.MUTED};")
-        bottom.addWidget(self.norm)
-        bottom.addStretch(1)
+        self.norm.setStyleSheet(f"color: {theme.MUTED};")
+        self.norm.setFixedWidth(ITEM_WIDTHS[2])
+        self.norm.setAlignment(right)
+        layout.addWidget(self.norm)
         if info.score is not None:
             self.axis: DeviationAxis | None = DeviationAxis(info.score, info.band)
-            self.axis.setFixedSize(280, 24)
-            bottom.addWidget(self.axis)
+            self.axis.setFixedSize(ITEM_WIDTHS[3], 24)
+            layout.addWidget(self.axis)
             self.score = QLabel(info.score_text)
-            self.score.setStyleSheet(f"font-size: 13pt; font-weight: 700; color: {color};")
+            self.score.setStyleSheet(f"font-size: 12pt; font-weight: 700; color: {color};")
             self.score.setToolTip(info.score_tooltip)
+            self.score.setFixedWidth(ITEM_WIDTHS[4])
         else:
             self.axis = None
-            self.score = QLabel(info.note)
-            self.score.setStyleSheet(f"font-size: 11pt; font-style: italic; color: {theme.MUTED};")
-        self.score.setMinimumWidth(96)
-        self.score.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        bottom.addWidget(self.score)
-        layout.addLayout(bottom)
+            self.score = ElidedLabel(info.note)
+            self.score.setToolTip(info.note)
+            self.score.setStyleSheet(f"font-style: italic; color: {theme.MUTED};")
+            self.score.setFixedWidth(ITEM_WIDTHS[3] + 12 + ITEM_WIDTHS[4])
+        self.score.setAlignment(right)
+        layout.addWidget(self.score)
 
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: ANN001, N802
         self.activated.emit(self.info.key)
 
 
 class ItemRows(QWidget):
-    """Položky vybrané dimenze pod sebou; `activated(key)` po dvojkliku."""
+    """Položky vybrané dimenze pod sebou se záhlavím sloupců; `activated(key)` po dvojkliku."""
 
     activated = Signal(object)
 
@@ -302,6 +321,32 @@ class ItemRows(QWidget):
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
         self.rows: list[ItemRow] = []
+        self.head = QWidget()
+        head = QHBoxLayout(self.head)
+        head.setContentsMargins(4, 4, 4, 6)
+        head.setSpacing(12)
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        self.headers: list[QLabel] = []
+        titles = (tr("položka"), tr("úloha"), tr("pacient"), tr("norma ± SD"), tr("odchylka"), "SD")
+        for index, title in enumerate(titles):
+            label = QLabel(title)
+            label.setObjectName("muted")
+            font = label.font()
+            font.setBold(True)
+            font.setPointSizeF(font.pointSizeF() * 0.85)
+            font.setCapitalization(font.Capitalization.AllUppercase)
+            label.setFont(font)
+            if index:
+                label.setFixedWidth(ITEM_WIDTHS[index - 1])
+            if index in (2, 3, 5):
+                label.setAlignment(right)
+            head.addWidget(label, 0 if index else 1)
+            self.headers.append(label)
+        self._layout.addWidget(self.head)
+
+    def set_where_title(self, title: str) -> None:
+        """Záhlaví druhého sloupce: úloha, po úlohách dimenze."""
+        self.headers[1].setText(title)
 
     def set_rows(self, infos: list[ItemRowInfo]) -> None:
         for row in self.rows:

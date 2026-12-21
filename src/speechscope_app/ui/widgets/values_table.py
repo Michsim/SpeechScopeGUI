@@ -34,6 +34,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame,
+    QGraphicsDropShadowEffect,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
@@ -238,9 +239,19 @@ class ValuesModel(QAbstractTableModel):
         if info is None:
             label = meta.label(key) if key in meta.META_COLUMNS else key
             numeric = key not in TECH_COLUMNS and pd.api.types.is_numeric_dtype(self.frame[key])
+            # sloupec feature, který katalog nezná (starší běh): feature do pruhu, v záhlaví
+            # jen konec jména, jinak celé technické jméno roztáhlo sloupec (21. 12. 2026)
+            parts = key.split(".")
+            band = band_label = ""
+            if len(parts) >= 4 and parts[0] in ("acoustic", "linguistic"):
+                band = ".".join(parts[:-1])
+                band_label = " · ".join(parts[1:-1]).replace("_", " ")
+                label = parts[-1].replace("_", " ")
             return ColumnMeta(
                 key,
                 label,
+                band=band,
+                band_label=band_label,
                 tooltip=key,
                 numeric=numeric,
                 decimals=decimals_for(self.frame[key]) if numeric else 0,
@@ -501,6 +512,9 @@ class StatusDelegate(QStyledItemDelegate):
         return QSize(QFontMetrics(font).horizontalAdvance(text) + 34, 28)
 
 
+LABEL_MAX = 130  # nejširší název sloupce v záhlaví v px (delší se zkrátí výpustkou)
+
+
 class BandHeader(QHeaderView):
     """Záhlaví ve dvou patrech: pruh feature nahoře, krátký název a jednotka dole."""
 
@@ -542,8 +556,9 @@ class BandHeader(QHeaderView):
         label = str(model.headerData(logical, horizontal) or "")
         unit = str(model.headerData(logical, horizontal, UNIT_ROLE) or "")
         footer = str(model.headerData(logical, horizontal, FOOTER_ROLE) or "")
+        # dlouhý název sloupec neroztahuje: nad LABEL_MAX se zkrátí, celý je v tooltipu
         width = max(
-            QFontMetrics(bold).horizontalAdvance(label),
+            min(QFontMetrics(bold).horizontalAdvance(label), LABEL_MAX),
             QFontMetrics(small).horizontalAdvance(unit),
             QFontMetrics(self.font()).horizontalAdvance(footer),
         )
@@ -775,7 +790,7 @@ class Histogram(QWidget):
         painter.end()
 
 
-CARD_WIDTH = 280  # panel statistiky vpravo vedle tabulky
+CARD_WIDTH = 300  # plovoucí karta statistiky pod záhlavím sloupce
 
 
 class ColumnCard(QFrame):
@@ -798,6 +813,11 @@ class ColumnCard(QFrame):
             "QFrame#card QLabel { background: transparent; border: none; }"
         )
         self.setFixedWidth(CARD_WIDTH)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(28)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(15, 23, 42, 60))
+        self.setGraphicsEffect(shadow)
         self.key = ""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 12, 12)
@@ -833,7 +853,7 @@ class ColumnCard(QFrame):
         self.description.setObjectName("muted")
         layout.addWidget(self.description)
         self.histogram = Histogram()
-        self.histogram.setMinimumHeight(110)
+        self.histogram.setFixedHeight(84)  # plovoucí karta se musí vejít pod záhlaví
         self.histogram.setMinimumWidth(0)
         layout.addWidget(self.histogram)
         scale = QHBoxLayout()

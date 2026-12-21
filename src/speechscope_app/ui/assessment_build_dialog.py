@@ -1603,7 +1603,7 @@ class AssessmentBuildWidget(QWidget):
         bar.setObjectName("normbar")
         bar.setStyleSheet(
             f"QFrame#normbar {{ background: {theme.CARD}; border: 1px solid {theme.BORDER};"
-            f" border-left: 4px solid {theme.ACCENT}; border-radius: 10px; }}"
+            " border-radius: 10px; }"
             "QFrame#normbar QLabel { background: transparent; border: none; }"
         )
         row = QHBoxLayout(bar)

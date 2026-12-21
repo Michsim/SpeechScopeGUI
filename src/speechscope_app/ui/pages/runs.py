@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
 from ...backend import compare as cmp
 from ...backend import tasks
 from ...backend.history import (
+    KIND_ANALYSIS,
     KIND_ASSESSMENT,
     KIND_NORM,
     KINDS,
@@ -62,16 +63,21 @@ from ...backend.history import (
     RunInfo,
     read_run,
 )
-from ...i18n import tr
+from ...i18n import N_, Labels, tr
 from .. import theme
 from ..widgets.clean_table import card, cell, pill, style_table
 from ..widgets.menu import Menu
 from ..widgets.run_history import STATUS_ROLES, Entry, _format_seconds, entry_contains
 from .compare import ComparePage
+from .home import RecentEntry
 from .results import ResultsPage
 from .run import RunPage
 
 VALUES, PROGRESS = "values", "progress"
+# druh položky jednotným číslem (štítek na Domů)
+KIND_LABELS_ONE = Labels(
+    {KIND_ANALYSIS: N_("analýza"), KIND_ASSESSMENT: N_("hodnocení"), KIND_NORM: N_("norma")}
+)
 NAME_MAX = 360  # nejširší sloupec s názvem běhu v px
 COLUMNS = (
     tr("běh"),
@@ -156,6 +162,26 @@ def _cells(entry: Entry) -> list[str]:
         when,
         "›",
     ]
+
+
+def entry_running(entry: Entry) -> bool:
+    """Běh, který se počítá, nebo vyšetření s rozpracovaným plánem."""
+    return entry.status == "running" or (isinstance(entry, RunGroup) and entry.in_progress)
+
+
+def recent_entry(entry: Entry) -> RecentEntry:
+    """Řádek „Naposledy dokončeno“ na Domů z položky historie."""
+    cells = _cells(entry)
+    files = tr("nahrávek: {n}").format(n=cells[3]) if cells[3] else ""
+    return RecentEntry(
+        title=cells[0],
+        kind=KIND_LABELS_ONE.get(entry.kind, ""),
+        text=" · ".join(part for part in (cells[1], files) if part),
+        status=cells[4],
+        role=STATUS_ROLES.get(entry.status, "neutral"),
+        when=cells[6],
+        key=_entry_dir(entry),
+    )
 
 
 class RunsPage(QWidget):
@@ -372,10 +398,9 @@ class RunsPage(QWidget):
         self.back_btn.setToolTip(tr("Zpět na přehled běhů (Esc)"))
         self.back_btn.clicked.connect(lambda: self.show_overview())
         nav.addWidget(self.back_btn)
+        # název běhu je jen tady (21. 12. 2026); karta Hodnot ho už neopakuje
         self.crumb = QLabel("")
-        crumb_font = self.crumb.font()
-        crumb_font.setBold(True)
-        self.crumb.setFont(crumb_font)
+        self.crumb.setObjectName("headline")
         nav.addWidget(self.crumb)
         # tužka kreslená v QPainter: znak ✎ se ve stylu tlačítek kreslil jako tečka
         self.rename_detail_btn = QPushButton()
@@ -387,14 +412,21 @@ class RunsPage(QWidget):
         self.rename_detail_btn.clicked.connect(lambda: self._rename_detail())
         nav.addWidget(self.rename_detail_btn)
         nav.addStretch(1)
-        self.prev_btn = QPushButton(tr("‹ předchozí"))
+        self.position = QLabel("")
+        self.position.setObjectName("muted")
+        nav.addWidget(self.position)
+        self.prev_btn = QPushButton("‹")
+        self.prev_btn.setToolTip(tr("Předchozí běh"))
+        self.prev_btn.setFixedWidth(40)
         self.prev_btn.clicked.connect(lambda: self.step(-1))
-        self.next_btn = QPushButton(tr("další ›"))
+        self.next_btn = QPushButton("›")
+        self.next_btn.setToolTip(tr("Další běh"))
+        self.next_btn.setFixedWidth(40)
         self.next_btn.clicked.connect(lambda: self.step(1))
         nav.addWidget(self.prev_btn)
         nav.addWidget(self.next_btn)
         dl.addLayout(nav)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), detail, lambda: self.show_overview())
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), detail, lambda: self._escape_detail())
         QShortcut(QKeySequence(Qt.Key.Key_F2), detail, lambda: self._rename_detail())
         # řada úloh vyšetření (z ResultsPage) nad záložkami: platí pro Hodnoty i Průběh
         self.task_bar = results_page.task_bar
@@ -405,7 +437,7 @@ class RunsPage(QWidget):
         results_page.task_shown.connect(self._task_shown)
         results_page.compare_groups_requested.connect(self._compare_groups)
         tabs = QHBoxLayout()
-        tabs.setSpacing(6)
+        tabs.setSpacing(0)
         self.values_tab = QPushButton(tr("Hodnoty"))
         self.progress_tab = QPushButton(tr("Průběh"))
         self.tab_group = QButtonGroup(self)
@@ -418,7 +450,13 @@ class RunsPage(QWidget):
         self.tab_note.setObjectName("muted")
         tabs.addSpacing(8)
         tabs.addWidget(self.tab_note, 1)
-        dl.addLayout(tabs)
+        tab_rule = QFrame()
+        tab_rule.setObjectName("rule")
+        tabs_box = QVBoxLayout()  # čára hned pod záložkami
+        tabs_box.setSpacing(0)
+        tabs_box.addLayout(tabs)
+        tabs_box.addWidget(tab_rule)
+        dl.addLayout(tabs_box)
         self.detail_stack = QStackedWidget()
         self.detail_stack.addWidget(results_page)
         self.detail_stack.addWidget(run_page)
@@ -935,6 +973,13 @@ class RunsPage(QWidget):
         self._update_detail_chrome()
         self.detail_shown.emit(tab)
 
+    def _escape_detail(self) -> None:
+        """Esc: napřed zavře kartu sloupce v Hodnotách, teprve pak vrátí přehled."""
+        if self._tab == VALUES and self.results_page.card_key():
+            self.results_page.close_card()
+        else:
+            self.show_overview()
+
     def step(self, delta: int) -> None:
         rows = self.visible_rows()
         row = self._row_of(self._detail)
@@ -966,8 +1011,8 @@ class RunsPage(QWidget):
             else ""
         )
         (self.values_tab if self._tab == VALUES else self.progress_tab).setChecked(True)
-        for button, tab in ((self.values_tab, VALUES), (self.progress_tab, PROGRESS)):
-            theme.set_role(button, "primary" if tab == self._tab else "")
+        for button in (self.values_tab, self.progress_tab):
+            theme.set_role(button, "tab")
         if live:
             self.tab_note.setText(tr("běží, tabulka hodnot bude po doběhnutí"))
         elif running_other and self._tab == PROGRESS and entry is not None:
@@ -979,6 +1024,9 @@ class RunsPage(QWidget):
         rows = self.visible_rows()
         row = self._row_of(entry)
         position = rows.index(row) if row in rows else -1
+        self.position.setText(
+            tr("{i} z {n}").format(i=position + 1, n=len(rows)) if position >= 0 else ""
+        )
         self.prev_btn.setEnabled(position > 0)
         self.next_btn.setEnabled(0 <= position < len(rows) - 1)
 

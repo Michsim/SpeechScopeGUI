@@ -183,3 +183,35 @@ def test_new_protocol_and_narrow_layout(qtbot: QtBot, settings: AppSettings) -> 
     settings.advanced = False
     page.set_advanced(False)
     assert not page.new_btn.isHidden() and page.editor.params.isHidden()
+
+
+def test_overview_table_and_full_width_detail(qtbot: QtBot, settings: AppSettings) -> None:
+    """Přehled řádků po úlohách; dvojklik otevře detail, zpět a šipky jako u pacientů."""
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    window.nav.setCurrentRow(PAGE_PROTOCOLS)
+    page = window.protocols_page
+    assert not page.in_detail()
+    names = [
+        page.table.item(row, 0).text()
+        for row in range(page.table.rowCount())
+        if page._row_items[row] is not None
+    ]
+    assert names == [item.data(0x0100).display_name for item in page._visible_items()]
+    heads = [row for row, item in enumerate(page._row_items) if item is None]
+    assert heads and page.table.columnSpan(heads[0], 0) == page.table.columnCount()
+    first = next(row for row, item in enumerate(page._row_items) if item is not None)
+    assert page.table.item(first, 3).text().isdigit()  # počet sloupců z katalogu
+    page.open_row(first)
+    assert page.in_detail() and page.header.title.text() == names[0]
+    assert page.position.text() == f"1 z {len(names)}" and not page.prev_btn.isEnabled()
+    page.step(1)
+    assert page.header.title.text() == names[1] and page.prev_btn.isEnabled()
+    page.show_overview()
+    assert not page.in_detail()
+    assert page.table.item(page.table.currentRow(), 0).text() == names[1]
+    # filtr zúží přehled i listování
+    page.search.setText(names[0])
+    assert [i.data(0x0100).display_name for i in page._visible_items()] == [names[0]]
+    page.open_row(heads[0])  # nadpis úlohy nic neotevře
+    assert not page.in_detail()

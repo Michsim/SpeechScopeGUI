@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from pandas import errors as pd_errors
-from PySide6.QtCore import QProcess, Qt, QTimer
+from PySide6.QtCore import QProcess, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -44,6 +45,7 @@ from ..backend.catalog import Catalog
 from ..backend.command import PrepareRequest, extract_args, segment_args, transcribe_args
 from ..backend.diagnostics import build_bundle, default_name
 from ..backend.history import (
+    KIND_ANALYSIS,
     RunGroup,
     RunInfo,
     group_runs,
@@ -89,6 +91,7 @@ from .assessment_series import SeriesPatient
 from .models_dialog import ModelsDownloadDialog
 from .models_install_dialog import ModelsInstallDialog
 from .new_norm_dialog import NewNormDialog
+from .pages import runs as runs_mod
 from .pages.assess import AssessPage
 from .pages.assessment import AssessmentPage
 from .pages.batch import BatchPage
@@ -117,6 +120,7 @@ from .widgets.sidebar_nav import SidebarNav, parse_progress
     PAGE_DIMENSIONS,
     PAGE_ENV,
 ) = range(9)
+RECENT_ROWS = 3  # řádků „Naposledy dokončeno“ na Domů
 # Výpočet je od 31. 10. 2026 záložka Průběh v detailu běhu na Výsledcích (`RunsPage`).
 PAGE_RUN = PAGE_RESULTS
 
@@ -200,6 +204,7 @@ class MainWindow(QMainWindow):
         self.results_page = ResultsPage()
         # Výsledky + Výpočet v jedné stránce: přehled běhů a detail Hodnoty · Průběh
         self.runs_page = RunsPage(self.run_page, self.results_page)
+        self.runs_page.history.rebuilt.connect(self._refresh_recent)
         self.assessment_page = AssessmentPage()
         self.norms_page = NormsPage()
         self.dimensions_page = DimensionsPage()  # které feature patří do které dimenze
@@ -296,17 +301,17 @@ class MainWindow(QMainWindow):
         self.home_page.assessment_requested.connect(lambda: self.nav.setCurrentRow(PAGE_ASSESS))
         self.assess_page.runs_requested.connect(self.new_assessment_from_runs)
         self.assess_page.next_visit_requested.connect(self.next_visit_from_home)
-        self.home_page.protocols_requested.connect(lambda: self.nav.setCurrentRow(PAGE_PROTOCOLS))
-        self.home_page.dimensions_requested.connect(lambda: self.nav.setCurrentRow(PAGE_DIMENSIONS))
+        self.home_page.recent_requested.connect(self._open_recent)
+        self.home_page.work_open_requested.connect(self._open_work_root)
         self.home_page.quality_requested.connect(lambda: self.edit_quality_thresholds())
         self.home_page.settings_requested.connect(lambda: self._open_settings())
         self.assessment_page.new_visit_from_recordings_requested.connect(
             self.new_visit_from_recordings
         )
-        self.home_page.norm_requested.connect(self.new_norm_from_home)
         self.home_page.environment_requested.connect(lambda: self.nav.setCurrentRow(PAGE_ENV))
         self.home_page.norms_requested.connect(lambda: self.nav.setCurrentRow(PAGE_NORMS))
         self.home_page.run_requested.connect(lambda: self.show_running())
+        self.home_page.cancel_requested.connect(lambda: self.run_page.confirm_cancel())
         self.home_page.queue_requested.connect(self._show_queue_overview)
         self.home_page.queue_remove_requested.connect(self.remove_queue_entry)
         self.env_page.report_changed.connect(self.protocols_page.set_doctor)
@@ -420,6 +425,10 @@ class MainWindow(QMainWindow):
         elif index == PAGE_ASSESS:
             self._show_assess_page()
         elif index == PAGE_RESULTS:
+            # přehled začíná vždy na Analýzách (21. 12. 2026): filtr, na který přepnul
+            # otevřený běh hodnocení, by jinak zůstal; otevřený detail se nemění
+            if not self.runs_page.in_detail() and not self.runs_page.in_compare():
+                self.results_page.history.set_filter(KIND_ANALYSIS)
             self._merge_finished_groups()
             self.results_page.refresh()
             self.run_page.refresh_history()
@@ -441,16 +450,28 @@ class MainWindow(QMainWindow):
             for norm in norms
             if versions and outdated_features(norm, versions)
         ]
-        protocols = all_protocols(self.settings.protocols_dir())
-        dims, _error = dimensions_mod.load_effective(self.settings.dimensions_file())
-        self.home_page.set_overview(
-            norms=len(norms),
-            builtin=sum(1 for p in protocols if p.builtin),
-            custom=sum(1 for p in protocols if not p.builtin),
-            dimensions=len(dimensions_mod.active_dimensions(dims)),
-            quality_custom=self.settings.quality_file().exists(),
-        )
+        self.home_page.set_overview(quality_custom=self.settings.quality_file().exists())
         self.home_page.set_norm_warnings(names)
+        self._refresh_recent()
+
+    def _refresh_recent(self) -> None:
+        """Naposledy dokončeno na Domů: tři poslední skončené běhy, vyšetření nebo normy."""
+        done = [
+            entry
+            for entry in self.runs_page.history.all_entries()
+            if entry.started is not None and not runs_mod.entry_running(entry)
+        ]
+        done.sort(key=lambda entry: entry.started, reverse=True)
+        self.home_page.set_recent([runs_mod.recent_entry(entry) for entry in done[:RECENT_ROWS]])
+
+    def _open_recent(self, run_dir: object) -> None:
+        if isinstance(run_dir, Path):
+            self.open_run(run_dir)
+
+    def _open_work_root(self) -> None:
+        root = self.settings.work_root
+        root.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(root)))
 
     def _show_assess_page(self) -> None:
         """Hodnocení pacienta se zobrazilo: průvodce na úvodní volbě se vyrobí znovu (čerstvé

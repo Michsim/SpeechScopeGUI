@@ -16,7 +16,7 @@ import datetime as dt
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QPainter
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSplitter,
+    QStackedWidget,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -67,6 +67,7 @@ from ...backend.norms import (
 from ...i18n import N_, tr
 from .. import theme
 from ..norm_quality_dialog import NormQualityDialog
+from ..widgets.clean_table import card as table_card_of
 from ..widgets.clean_table import (
     fit_height,
     fit_widget_column,
@@ -76,9 +77,43 @@ from ..widgets.clean_table import (
     style_table,
 )
 from ..widgets.elided_label import ElidedLabel
+from ..widgets.menu import Menu
+from ..widgets.page_head import page_title
 from ..widgets.status_header import StatusHeader
 
 NORM_FILTER = "Norma SpeechScope (*.ssnorm)"
+
+
+# sloupce přehledu norem
+(
+    COL_NAME,
+    COL_STATE,
+    COL_PEOPLE,
+    COL_SEX,
+    COL_AGE,
+    COL_TASKS,
+    COL_LANGUAGE,
+    COL_CREATED,
+    COL_OPEN,
+) = range(9)
+
+
+def _language(code: str) -> str:
+    return contract.language_label(code) if code else "–"
+
+
+def _people_facts(norm: Norm) -> tuple[int, int, tuple[float, float] | None]:
+    """Ženy, muži a rozpětí věku kontrol normy (každá osoba jednou)."""
+    controls = norm.controls
+    if "subject" not in controls:
+        return 0, 0, None
+    people = controls.drop_duplicates("subject")
+    sex = people["sex"] if "sex" in people else None
+    female = int((sex == "f").sum()) if sex is not None else 0
+    male = int((sex == "m").sum()) if sex is not None else 0
+    ages = people["age"].dropna() if "age" in people else None
+    span = (float(ages.min()), float(ages.max())) if ages is not None and not ages.empty else None
+    return female, male, span
 
 
 def _scroll(widget: QWidget) -> QScrollArea:
@@ -209,9 +244,9 @@ class NormCard(QFrame):
     def __init__(self, norm: Norm, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.norm = norm
-        self.setObjectName("card")
+        self.setObjectName("row")  # řádek v jedné kartě seznamu; stav nese štítek
         problems = norm_problems(norm)
-        self._role = "warn" if problems else "neutral"
+        self._role = ""
         theme.set_role(self, self._role)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -261,8 +296,9 @@ class PlanCard(QFrame):
     def __init__(self, plan: NormPlan, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.plan = plan
-        self.setObjectName("card")
-        text, self._role = plan_pill(plan)
+        self.setObjectName("row")
+        text, self._pill_role = plan_pill(plan)
+        self._role = ""
         theme.set_role(self, self._role)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -274,7 +310,7 @@ class PlanCard(QFrame):
         head.addWidget(self.title, 1)
         self.pill = QLabel(text)
         self.pill.setObjectName("pill")
-        theme.set_role(self.pill, self._role)
+        theme.set_role(self.pill, self._pill_role)
         head.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(head)
         task_names = ", ".join(tasks.label(t.task) for t in plan.tasks)
@@ -365,9 +401,22 @@ class NormsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
+        # Přehled řádků a detail přes celou šířku jako Výsledky a Pacienti (21. 12. 2026,
+        # mockup jednotny-vzhled, artboardy 5 a 6); dřív seznam vlevo a detail vedle něj.
+        self.page_stack = QStackedWidget()
+        layout.addWidget(self.page_stack, 1)
+        overview = QWidget()
+        overview_layout = QVBoxLayout(overview)
+        overview_layout.setContentsMargins(0, 0, 0, 0)
+        overview_layout.setSpacing(10)
         head = QHBoxLayout()
-        title = QLabel(tr("Normy"))
-        title.setObjectName("page_title")
+        title = page_title(
+            tr("Normy"),
+            tr(
+                "Norma je tabulka zdravých kontrol, se kterou Hodnocení srovnává pacienta. "
+                "Pacienta počítejte stejnými protokoly a stejnou verzí knihovny jako kontroly."
+            ),
+        )
         head.addWidget(title, 1)
         self.new_btn = QPushButton(tr("Nová norma…"))
         self.new_btn.setToolTip(tr("Norma ze složek s nahrávkami zdravých kontrol"))
@@ -384,28 +433,50 @@ class NormsPage(QWidget):
         self.folder_btn.clicked.connect(self.open_folder)
         head.addWidget(self.import_btn)
         head.addWidget(self.folder_btn)
-        layout.addLayout(head)
-        subtitle = QLabel(
-            tr(
-                "Norma je tabulka zdravých kontrol, se kterou Hodnocení srovnává pacienta. "
-                "Pacienta počítejte stejnými protokoly a stejnou verzí knihovny jako kontroly."
-            )
+        overview_layout.addLayout(head)
+
+        # přehled: rozpracované nahoře, pak vlastní a přibalené; řádek = řádek seznamu
+        self.norm_table = QTableWidget()
+        style_table(
+            self.norm_table,
+            [
+                tr("norma"),
+                tr("stav"),
+                tr("osob"),
+                tr("ženy / muži"),
+                tr("věk"),
+                tr("úlohy"),
+                tr("jazyk"),
+                tr("vznikla"),
+                "",
+            ],
+            selectable=True,
         )
-        subtitle.setObjectName("page_subtitle")
-        subtitle.setWordWrap(True)
-        layout.addWidget(subtitle)
+        right_header(self.norm_table, COL_PEOPLE, COL_SEX)
+        norm_header = self.norm_table.horizontalHeader()
+        norm_header.setStretchLastSection(False)
+        norm_header.setSectionResizeMode(COL_TASKS, QHeaderView.ResizeMode.Stretch)
+        norm_header.setSectionResizeMode(COL_OPEN, QHeaderView.ResizeMode.Fixed)
+        norm_header.resizeSection(COL_OPEN, 36)
+        self.norm_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.norm_table.setToolTip(tr("Dvojklik nebo Enter otevře normu."))
+        self.norm_table.currentCellChanged.connect(lambda row, *_a: self._table_row_changed(row))
+        self.norm_table.cellDoubleClicked.connect(lambda row, _col: self.open_row(row))
+        self.norm_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.norm_table.customContextMenuRequested.connect(self._table_menu)
+        self.norm_table.installEventFilter(self)
+        self.table_card = table_card_of(self.norm_table)
+        self.norm_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        overview_layout.addWidget(self.table_card)
+        self._syncing = False
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        layout.addWidget(self.splitter, 1)
-
-        left = QWidget()
-        left.setMinimumWidth(300)
+        # skrytý seznam karet zůstává zdrojem výběru (jako na Pacientech), přehled ho opisuje
+        left = QWidget(self)
+        left.hide()
         left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.setSpacing(6)
         self.list = QListWidget()
-        self.list.setObjectName("cards")
-        self.list.setSpacing(3)
+        self.list.setObjectName("rows")
+        self.list.setSpacing(0)
         self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.currentRowChanged.connect(self._row_changed)
@@ -420,14 +491,16 @@ class NormsPage(QWidget):
         self.empty.setObjectName("muted")
         self.empty.setWordWrap(True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        left_layout.addWidget(self.empty)
-        self.splitter.addWidget(left)
+        overview_layout.addWidget(self.empty)
+        overview_layout.addStretch(1)  # tabulka je vysoká podle řádků, roluje stránka
+        self.page_stack.addWidget(overview)
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
-        right_layout.setContentsMargins(12, 0, 0, 0)
+        right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(10)
         self.header = StatusHeader()
+        self._nav: list[tuple[QLabel, QPushButton, QPushButton]] = []
         self.export_btn = QPushButton(tr("Export…"))
         self.export_btn.setToolTip(tr("Norma jako jeden soubor pro kolegu nebo jiné pracoviště"))
         self.export_btn.clicked.connect(self.export_current)
@@ -438,9 +511,34 @@ class NormsPage(QWidget):
         self.delete_btn = QPushButton(tr("Smazat…"))
         theme.set_role(self.delete_btn, "danger")
         self.delete_btn.clicked.connect(self.delete_current)
-        for btn in (self.export_btn, self.add_btn, self.recompute_btn, self.delete_btn):
+        theme.set_role(self.add_btn, "primary")
+        # Přepočítat… a Smazat… jsou v nabídce ⋯; tlačítka zůstávají skrytá a nesou stav
+        # a důvod nedostupnosti, nabídka je opisuje při otevření (jako u pacienta)
+        self.more_btn = QPushButton("⋯")
+        self.more_btn.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0px; }")
+        self.more_btn.setToolTip(tr("Další akce"))
+        self.more_menu = Menu(self.more_btn)
+        self._more_actions = [
+            (
+                self.more_menu.add(tr("Přepočítat…"), self.recompute_btn.click, icon="undo"),
+                self.recompute_btn,
+            ),
+            (
+                self.more_menu.add(
+                    tr("Smazat…"), self.delete_btn.click, icon="delete", danger=True
+                ),
+                self.delete_btn,
+            ),
+        ]
+        self.more_menu.aboutToShow.connect(self._sync_more_menu)
+        self.more_btn.setMenu(self.more_menu)
+        for btn in (self.add_btn, self.export_btn, self.more_btn):
             btn.setMinimumWidth(btn.sizeHint().width())  # v úzkém okně se neořízne text
             self.header.add_button(btn)
+        for hidden in (self.recompute_btn, self.delete_btn):
+            hidden.setParent(self)
+            hidden.hide()
+        self._add_nav(self.header)
         right_layout.addWidget(self.header)
 
         self.problems = QLabel("")
@@ -523,20 +621,169 @@ class NormsPage(QWidget):
         # detail v posuvné ploše: v menším okně by tabulka kontrol a histogram byly
         # useknuté bez možnosti posunu
         self.detail = _scroll(right)
-        self.splitter.addWidget(self.detail)
         self.plan_detail = _scroll(self._build_plan_detail())
-        self.splitter.addWidget(self.plan_detail)
-        self.splitter.setStretchFactor(0, 0)
-        self.splitter.setStretchFactor(1, 1)
-        self.splitter.setStretchFactor(2, 1)
-        self.splitter.setSizes([320, 800, 800])
+        detail_page = QWidget()
+        detail_layout = QVBoxLayout(detail_page)
+        detail_layout.setContentsMargins(0, 0, 0, 0)
+        detail_layout.addWidget(self.detail)
+        detail_layout.addWidget(self.plan_detail)
+        self.page_stack.addWidget(detail_page)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), detail_page, lambda: self.show_overview())
+        QShortcut(QKeySequence("Alt+Left"), detail_page, lambda: self.step(-1))
+        QShortcut(QKeySequence("Alt+Right"), detail_page, lambda: self.step(1))
         self._show(None)
+
+    # --- přehled a detail -------------------------------------------------------
+
+    def _add_nav(self, header: StatusHeader) -> None:
+        """Návrat před název a „i z n“ se šipkami za tlačítka hlavičky."""
+        back = QPushButton(tr("‹ Normy"))
+        back.setFlat(True)
+        back.setToolTip(tr("Zpět na přehled norem (Esc)"))
+        back.clicked.connect(lambda: self.show_overview())
+        header.top.insertWidget(0, back, 0, Qt.AlignmentFlag.AlignTop)
+        position = QLabel("")
+        position.setObjectName("muted")
+        prev_btn = QPushButton("‹")
+        prev_btn.setToolTip(tr("Předchozí norma (Alt+←)"))
+        prev_btn.clicked.connect(lambda: self.step(-1))
+        next_btn = QPushButton("›")
+        next_btn.setToolTip(tr("Další norma (Alt+→)"))
+        next_btn.clicked.connect(lambda: self.step(1))
+        for widget in (position, prev_btn, next_btn):
+            header.add_button(widget)
+        self._nav.append((position, prev_btn, next_btn))
+
+    def _sync_more_menu(self) -> None:
+        """Položky ⋯ opíšou dostupnost a důvod ze skrytých tlačítek."""
+        for action, button in self._more_actions:
+            action.setEnabled(button.isEnabled())
+            tip = button.toolTip()
+            if not button.isEnabled() and tip:
+                self.more_menu.set_reason(action, tip)
+            else:
+                action.setToolTip(tip)
+
+    def in_detail(self) -> bool:
+        return self.page_stack.currentIndex() == 1
+
+    def show_overview(self) -> None:
+        self.page_stack.setCurrentIndex(0)
+        self.norm_table.setFocus()
+
+    def show_detail(self) -> None:
+        """Detail vybrané normy přes celou šířku; bez norem zůstane přehled."""
+        if self.list.currentRow() < 0:
+            self.show_overview()
+            return
+        self.page_stack.setCurrentIndex(1)
+
+    def open_row(self, row: int) -> None:
+        """Dvojklik nebo Enter na řádek přehledu."""
+        if 0 <= row < self.list.count():
+            self.list.setCurrentRow(row)
+            self.show_detail()
+
+    def step(self, delta: int) -> None:
+        row = self.list.currentRow() + delta
+        if 0 <= row < self.list.count():
+            self.list.setCurrentRow(row)
+
+    def _update_position(self) -> None:
+        row, count = self.list.currentRow(), self.list.count()
+        for position, prev_btn, next_btn in self._nav:
+            position.setText(tr("{i} z {n}").format(i=row + 1, n=count) if row >= 0 else "")
+            prev_btn.setEnabled(row > 0)
+            next_btn.setEnabled(0 <= row < count - 1)
+
+    def _table_row_changed(self, row: int) -> None:
+        if not self._syncing and 0 <= row < self.list.count():
+            self.list.setCurrentRow(row)
+
+    def _select_table_row(self) -> None:
+        row = self.list.currentRow()
+        self._syncing = True
+        if 0 <= row < self.norm_table.rowCount():
+            self.norm_table.setCurrentCell(row, 0)
+        else:
+            self.norm_table.clearSelection()
+        self._syncing = False
+
+    def _fill_overview(self) -> None:
+        """Tabulka přehledu: rozpracované normy a pod nimi hotové, ve stejném pořadí jako seznam."""
+        table = self.norm_table
+        self._syncing = True
+        table.setRowCount(len(self._plans) + len(self._norms))
+        for row, plan in enumerate(self._plans):
+            text, role = plan_pill(plan)
+            set_text(table, row, COL_NAME, plan.info.display_name, bold=True)
+            set_pill(table, row, COL_STATE, text, role)
+            set_text(table, row, COL_PEOPLE, str(len(plan.controls)), right=True)
+            set_text(table, row, COL_SEX, "–", right=True, muted=True)
+            set_text(table, row, COL_AGE, "–", muted=True)
+            names = ", ".join(dict.fromkeys(tasks.label(t.task) for t in plan.tasks))
+            set_text(table, row, COL_TASKS, names, muted=True, tooltip=names)
+            set_text(table, row, COL_LANGUAGE, _language(plan.info.language), muted=True)
+            set_text(table, row, COL_CREATED, "–", muted=True)
+            set_text(table, row, COL_OPEN, "›", muted=True)
+        for row, norm in enumerate(self._norms, start=len(self._plans)):
+            problems = norm_problems(norm)
+            open_quality = [c for c in quality_problems(norm) if not c.excluded]
+            if problems:
+                text, role = tr("varování: {n}").format(n=len(problems)), "warn"
+                tip = "\n".join(problems)
+            elif open_quality:
+                text, role = tr("kvalita: {n}").format(n=len(open_quality)), "warn"
+                tip = tr("Nahrávky kontrol, které neprošly kontrolou kvality a nejsou vyřazené.")
+            else:
+                text = tr("přibalená") if norm.builtin else tr("připravená")
+                role, tip = ("neutral" if norm.builtin else "ok"), ""
+            female, male, ages = _people_facts(norm)
+            set_text(
+                table, row, COL_NAME, norm.info.display_name, bold=True,
+                tooltip=norm.info.display_description,
+            )  # fmt: skip
+            set_pill(table, row, COL_STATE, text, role, tooltip=tip)
+            set_text(table, row, COL_PEOPLE, str(norm.subjects), right=True)
+            set_text(table, row, COL_SEX, f"{female} / {male}", right=True)
+            set_text(table, row, COL_AGE, format_age_range(ages), muted=True)
+            names = ", ".join(
+                tasks.label(t) for t in sorted(norm.tasks, key=lambda t: (tasks.task_order(t), t))
+            )
+            set_text(table, row, COL_TASKS, names, muted=True, tooltip=names)
+            set_text(table, row, COL_LANGUAGE, _language(norm.info.language), muted=True)
+            created = format_date(norm.info.created) if norm.info.created else "–"
+            set_text(table, row, COL_CREATED, created, muted=True)
+            set_text(table, row, COL_OPEN, "›", muted=True)
+        fit_height(table)
+        self._syncing = False
+        self.table_card.setVisible(table.rowCount() > 0)
+        self._select_table_row()
+        self._update_position()
+
+    def _table_menu(self, pos) -> None:  # noqa: ANN001
+        row = self.norm_table.rowAt(pos.y())
+        if not 0 <= row < self.list.count():
+            return
+        self.list.setCurrentRow(row)
+        menu = Menu(self)
+        menu.add(tr("Otevřít"), lambda: self.show_detail(), key="Enter")
+        norm = self.current()
+        if norm is not None:
+            menu.add(tr("Export…"), lambda: self.export_current())
+            menu.addSeparator()
+            delete = menu.add(
+                tr("Smazat…"), lambda: self.delete_current(), icon="delete", danger=True
+            )
+            if not self.delete_btn.isEnabled():
+                menu.set_reason(delete, tr("přibalená norma se nemaže"))
+        menu.exec(self.norm_table.viewport().mapToGlobal(pos))
 
     def _build_plan_detail(self) -> QWidget:
         """Detail rozpracované normy: dávky po úlohách se stavem a akce."""
         box = QWidget()
         layout = QVBoxLayout(box)
-        layout.setContentsMargins(12, 0, 0, 0)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
         self.plan_header = StatusHeader()
         self.build_btn = QPushButton(tr("Sestavit z hotových"))
@@ -551,6 +798,7 @@ class NormsPage(QWidget):
         self.discard_btn.clicked.connect(lambda: self._plan_action(self.discard_requested))
         for btn in (self.resume_btn, self.build_btn, self.discard_btn):
             self.plan_header.add_button(btn)
+        self._add_nav(self.plan_header)
         layout.addWidget(self.plan_header)
         card = QFrame()
         card.setObjectName("card")
@@ -732,6 +980,8 @@ class NormsPage(QWidget):
             self._row_changed(row_to_select)
         else:
             self._show(None)
+            self.show_overview()
+        self._fill_overview()
 
     def _current_path(self) -> Path | None:
         plan = self.current_plan()
@@ -770,7 +1020,18 @@ class NormsPage(QWidget):
     # --- seznam ---------------------------------------------------------------
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
-        if obj is self.list.viewport() and event.type() == QEvent.Type.Resize:
+        if (
+            obj is getattr(self, "norm_table", None)
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        ):
+            self.open_row(self.norm_table.currentRow())
+            return True
+        if (
+            getattr(self, "list", None) is not None
+            and obj is self.list.viewport()
+            and event.type() == QEvent.Type.Resize
+        ):
             self._fit_cards()
         return super().eventFilter(obj, event)
 
@@ -788,6 +1049,8 @@ class NormsPage(QWidget):
     def _row_changed(self, row: int) -> None:
         for i, card in enumerate(self._cards):
             card.set_current(i == row)
+        self._select_table_row()
+        self._update_position()
         plan = self.current_plan()
         if plan is not None:
             self.detail.setVisible(False)
@@ -1011,6 +1274,7 @@ class NormsPage(QWidget):
             )
             return False
         self.notice.emit(tr("Norma je v Koši: {name}").format(name=norm.info.display_name))
+        self.show_overview()
         self.reload()
         self.norms_changed.emit()
         return True

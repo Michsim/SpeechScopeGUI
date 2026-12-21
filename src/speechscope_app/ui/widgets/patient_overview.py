@@ -36,13 +36,6 @@ from .. import theme
 
 ALL, ABNORMAL, PENDING = "all", "abnormal", "pending"
 SORT_LAST, SORT_NAME, SORT_STATUS = "last", "name", "status"
-STRIPE = {
-    "ok": theme.OK,
-    "warn": theme.WARN,
-    "missing": theme.MISSING,
-    "accent": theme.ACCENT,
-    "neutral": "#9ca3af",
-}
 STATUS_RANK = {"bad": 0, "warn": 1, "pending": 2, "ok": 3}
 
 
@@ -78,21 +71,19 @@ def _pill(text: str, role: str) -> QLabel:
 
 
 class PatientRowWidget(QFrame):
-    """Jeden řádek seznamu: pruh, jméno se štítkem a údaji, vpravo datum a úlohy."""
+    """Jeden řádek seznamu: jméno, štítek stavu a údaje, vpravo datum a úlohy.
+
+    Barevný pruh vlevo zmizel 21. 12. 2026 (jednotný vzhled). Štítek za jménem mají jen
+    provozní stavy („počítá se“, „bez normy“); pásmo (v normě, hraniční, mimo normu) je
+    šedý text na konci údajů, bez barvy (rozhodnuto: u pacientů by svítil skoro každý řádek)."""
 
     def __init__(self, row: OverviewRow, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.row = row
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setContentsMargins(18, 10, 14, 10)
         layout.setSpacing(14)
-        stripe = QFrame()
-        stripe.setFixedWidth(6)
-        stripe.setStyleSheet(
-            f"background: {STRIPE.get(row.role, STRIPE['neutral'])}; border-radius: 3px;"
-        )
-        layout.addWidget(stripe)
         body = QVBoxLayout()
         body.setSpacing(4)
         top = QHBoxLayout()
@@ -103,8 +94,16 @@ class PatientRowWidget(QFrame):
         font.setPointSizeF(font.pointSizeF() + 1)
         self.name.setFont(font)
         top.addWidget(self.name)
-        # štítek stavu (mimo normu, v normě…) v seznamu záměrně není: stav říká pruh vlevo
-        self.person = QLabel(row.person())
+        self.pill: QLabel | None = None
+        status = row.status.strip("… .")
+        graded = row.band in ("ok", "warn", "bad")
+        if status and not graded:
+            self.pill = _pill(row.status, row.role)
+            top.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignVCenter)
+        person = row.person()
+        if status and graded:
+            person = " · ".join(part for part in (person, row.status) if part)
+        self.person = QLabel(person)
         self.person.setObjectName("muted")
         top.addWidget(self.person)
         top.addStretch(1)

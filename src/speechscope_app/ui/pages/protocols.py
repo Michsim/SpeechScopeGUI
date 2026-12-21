@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QBoxLayout,
     QComboBox,
@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
-    QSplitter,
+    QStackedWidget,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -52,11 +52,12 @@ from ... import contract
 from ...backend import clinical, edition, tasks
 from ...backend.library import FeatureInfo, FeatureParams, Library, LibraryError
 from ...backend.norm_build import DEFAULT_PROTOCOLS
-from ...backend.protocol import Protocol, import_protocol, summarize, unique_name
+from ...backend.protocol import Protocol, Summary, import_protocol, summarize, unique_name
 from ...i18n import tr
 from .. import theme
 from ..file_actions import reveal_file
 from ..protocol_detail import ProtocolDetailDialog
+from ..widgets.clean_table import card as table_card
 from ..widgets.clean_table import (
     fit_height,
     fit_widget_column,
@@ -68,6 +69,7 @@ from ..widgets.clean_table import (
 from ..widgets.elided_label import ElidedLabel
 from ..widgets.inputs import Segmented
 from ..widgets.menu import Menu
+from ..widgets.page_head import page_title
 from ..widgets.protocol_editor import ProtocolEditorDialog
 from ..widgets.status_header import StatusHeader
 
@@ -83,8 +85,8 @@ class ProtocolCard(QFrame):
     def __init__(self, proto: Protocol, detail: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.proto = proto
-        self.setObjectName("card")
-        self._role = "neutral" if proto.builtin else "accent"
+        self.setObjectName("row")  # řádek v jedné kartě seznamu, ne samostatná karta
+        self._role = ""
         theme.set_role(self, self._role)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -210,6 +212,10 @@ def _table(headers: list[str], stretch: int = 0) -> QTableWidget:
     return table
 
 
+# sloupce přehledu
+COL_NAME, COL_ORIGIN, COL_FEATURES, COL_COLUMNS, COL_NEEDS, COL_SECONDS, COL_OPEN = range(7)
+
+
 class ProtocolsPage(QWidget):
     protocols_changed = Signal()  # něco se uložilo, smazalo nebo importovalo
 
@@ -226,10 +232,23 @@ class ProtocolsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
+        # Přehled řádků a detail přes celou šířku jako Výsledky a Pacienti (21. 12. 2026,
+        # mockup jednotny-vzhled, artboardy 7 a 8); dřív seznam vlevo a detail vedle něj.
+        self.page_stack = QStackedWidget()
+        layout.addWidget(self.page_stack, 1)
+        overview = QWidget()
+        overview_layout = QVBoxLayout(overview)
+        overview_layout.setContentsMargins(0, 0, 0, 0)
+        overview_layout.setSpacing(10)
 
         head = QHBoxLayout()
-        title = QLabel(tr("Protokoly"))
-        title.setObjectName("page_title")
+        title = page_title(
+            tr("Protokoly"),
+            tr(
+                "Protokol je pojmenované nastavení dávky: úloha, výběr feature a parametry. "
+                "Přibalené protokoly se nemění, vlastní jdou upravit, poslat kolegovi nebo smazat."
+            ),
+        )
         head.addWidget(title, 1)
         self.import_btn = QPushButton(tr("Import…"))
         self.import_btn.setToolTip(tr("Přidat protokol ze souboru YAML, třeba od kolegy"))
@@ -248,62 +267,91 @@ class ProtocolsPage(QWidget):
         self.new_btn.setVisible(False)  # ukáže set_advanced
         for btn in (self.new_btn, self.import_btn, self.folder_btn):
             head.addWidget(btn)
-        layout.addLayout(head)
-        subtitle = QLabel(
-            tr(
-                "Protokol je pojmenované nastavení dávky: úloha, výběr feature a parametry. "
-                "Přibalené protokoly se nemění, vlastní jdou upravit, poslat kolegovi nebo smazat."
-            )
-        )
-        subtitle.setObjectName("page_subtitle")
-        subtitle.setWordWrap(True)
-        layout.addWidget(subtitle)
+        overview_layout.addLayout(head)
 
-        self.splitter = QSplitter(Qt.Orientation.Horizontal)
-        layout.addWidget(self.splitter, 1)
-
-        # --- vlevo: hledání, filtr původu, karty po úlohách ---
-        left = QWidget()
-        left.setMinimumWidth(280)
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.setSpacing(8)
-        self.search = QLineEdit()
-        self.search.setPlaceholderText(tr("Hledat protokol…"))
-        self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(lambda _t: self._apply_filter())
-        left_layout.addWidget(self.search)
+        # --- přehled: filtr původu, hledání a tabulka po úlohách ---
+        bar = QHBoxLayout()
+        bar.setSpacing(10)
         self.ALL, self.BUILTIN, self.CUSTOM = tr("vše"), tr("přibalené"), tr("vlastní")
         self.origin_filter = Segmented([self.ALL, self.BUILTIN, self.CUSTOM])
         self.origin_filter.currentChanged.connect(lambda _v: self._apply_filter())
-        left_layout.addWidget(self.origin_filter, 0, Qt.AlignmentFlag.AlignLeft)
+        bar.addWidget(self.origin_filter)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(tr("Hledat protokol…"))
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(320)
+        self.search.textChanged.connect(lambda _t: self._apply_filter())
+        bar.addWidget(self.search, 1)
+        self.count_label = QLabel("")
+        self.count_label.setObjectName("muted")
+        bar.addWidget(self.count_label)
+        bar.addStretch(1)
+        overview_layout.addLayout(bar)
+        self.table = QTableWidget()
+        style_table(
+            self.table,
+            [
+                tr("protokol"),
+                tr("původ"),
+                tr("feature"),
+                tr("hodnot") if clinical.enabled() else tr("sloupců"),
+                tr("co potřebuje"),
+                tr("na nahrávku"),
+                "",
+            ],
+            selectable=True,
+        )
+        right_header(self.table, COL_FEATURES, COL_COLUMNS, COL_SECONDS)
+        table_header = self.table.horizontalHeader()
+        table_header.setStretchLastSection(False)
+        table_header.setSectionResizeMode(COL_NEEDS, QHeaderView.ResizeMode.Stretch)
+        table_header.setSectionResizeMode(COL_OPEN, QHeaderView.ResizeMode.Fixed)
+        table_header.resizeSection(COL_OPEN, 36)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.setToolTip(tr("Dvojklik nebo Enter otevře protokol."))
+        self.table.currentCellChanged.connect(lambda row, *_a: self._table_row_changed(row))
+        self.table.cellDoubleClicked.connect(lambda row, _col: self.open_row(row))
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._table_menu)
+        self.table.installEventFilter(self)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        overview_layout.addWidget(table_card(self.table))
+        self._row_items: list[QListWidgetItem | None] = []
+        self._syncing = False
+
+        # skrytý seznam karet zůstává zdrojem výběru (jako na Pacientech), přehled ho opisuje
+        left = QWidget(self)
+        left.hide()
+        left_layout = QVBoxLayout(left)
         self.list = QListWidget()
-        self.list.setObjectName("cards")
-        self.list.setSpacing(3)
+        self.list.setObjectName("rows")
+        self.list.setSpacing(0)
         self.list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.currentItemChanged.connect(self._current_changed)
-        self.list.itemDoubleClicked.connect(
-            lambda item: self.show_protocol_detail(item.data(ROLE_PROTO))
-        )
-        self.list.setToolTip(tr("Dvojklik ukáže, co protokol počítá."))
         self.list.viewport().installEventFilter(self)
         left_layout.addWidget(self.list, 1)
         self.empty = QLabel(tr("Žádný protokol neodpovídá hledání."))
         self.empty.setObjectName("muted")
         self.empty.setWordWrap(True)
-        left_layout.addWidget(self.empty)
-        self.splitter.addWidget(left)
+        overview_layout.addWidget(self.empty)
+        overview_layout.addStretch(1)  # tabulka je vysoká podle řádků, roluje stránka
+        self.page_stack.addWidget(overview)
 
-        # --- vpravo: detail v posuvné ploše ---
+        # --- detail přes celou šířku v posuvné ploše ---
         detail = QWidget()
         detail.setObjectName("protocol_detail")
         detail.setStyleSheet("#protocol_detail { background: transparent; }")
         right = QVBoxLayout(detail)
-        right.setContentsMargins(12, 0, 0, 0)
+        right.setContentsMargins(0, 0, 0, 0)
         right.setSpacing(12)
 
         self.header = StatusHeader()
+        self.back_btn = QPushButton(tr("‹ Protokoly"))
+        self.back_btn.setFlat(True)
+        self.back_btn.setToolTip(tr("Zpět na přehled protokolů (Esc)"))
+        self.back_btn.clicked.connect(lambda: self.show_overview())
+        self.header.top.insertWidget(0, self.back_btn, 0, Qt.AlignmentFlag.AlignTop)
         self.edit_btn = QPushButton(tr("Upravit…"))
         self.edit_btn.setToolTip(tr("Výběr feature a parametry protokolu"))
         theme.set_role(self.edit_btn, "primary")
@@ -332,6 +380,16 @@ class ProtocolsPage(QWidget):
         for btn in (self.edit_btn, self.copy_btn, self.export_btn, self.more_btn):
             btn.setMinimumWidth(btn.sizeHint().width())
             self.header.add_button(btn)
+        self.position = QLabel("")
+        self.position.setObjectName("muted")
+        self.prev_btn = QPushButton("‹")
+        self.prev_btn.setToolTip(tr("Předchozí protokol (Alt+←)"))
+        self.prev_btn.clicked.connect(lambda: self.step(-1))
+        self.next_btn = QPushButton("›")
+        self.next_btn.setToolTip(tr("Další protokol (Alt+→)"))
+        self.next_btn.clicked.connect(lambda: self.step(1))
+        for widget in (self.position, self.prev_btn, self.next_btn):
+            self.header.add_button(widget)
         right.addWidget(self.header)
 
         # čtyři čísla
@@ -412,8 +470,10 @@ class ProtocolsPage(QWidget):
         area.setWidget(detail)
         area.viewport().installEventFilter(self)
         self.detail_area = area
-        self.splitter.addWidget(area)
-        self.splitter.setSizes([300, 760])
+        self.page_stack.addWidget(area)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), area, lambda: self.show_overview())
+        QShortcut(QKeySequence("Alt+Left"), area, lambda: self.step(-1))
+        QShortcut(QKeySequence("Alt+Right"), area, lambda: self.step(1))
 
         self.editor_dialog = ProtocolEditorDialog(self)
         self.editor = self.editor_dialog.editor
@@ -429,7 +489,176 @@ class ProtocolsPage(QWidget):
     def set_doctor(self, report: dict[str, Any] | None) -> None:
         self._doctor = report
         self.editor.set_doctor(report)
+        self._fill_overview()
         self._show(self.current())
+
+    # --- přehled a detail -------------------------------------------------------
+
+    def in_detail(self) -> bool:
+        return self.page_stack.currentIndex() == 1
+
+    def show_overview(self) -> None:
+        self.page_stack.setCurrentIndex(0)
+        self.table.setFocus()
+
+    def show_detail(self) -> None:
+        """Detail vybraného protokolu přes celou šířku; bez protokolu zůstane přehled."""
+        if self.current() is None:
+            self.show_overview()
+            return
+        self.page_stack.setCurrentIndex(1)
+        self._fit_columns()
+
+    def open_row(self, row: int) -> None:
+        """Dvojklik nebo Enter na řádek přehledu."""
+        item = self._row_items[row] if 0 <= row < len(self._row_items) else None
+        if item is None:
+            return
+        self.list.setCurrentItem(item)
+        self.show_detail()
+
+    def _visible_items(self) -> list[QListWidgetItem]:
+        return [item for item in self._row_items if item is not None]
+
+    def step(self, delta: int) -> None:
+        """Sousední protokol v pořadí a filtru přehledu."""
+        items = self._visible_items()
+        current = self.list.currentItem()
+        if current not in items:
+            return
+        index = items.index(current) + delta
+        if 0 <= index < len(items):
+            self.list.setCurrentItem(items[index])
+
+    def _update_position(self) -> None:
+        items = self._visible_items()
+        current = self.list.currentItem()
+        index = items.index(current) if current in items else -1
+        self.position.setText(
+            tr("{i} z {n}").format(i=index + 1, n=len(items)) if index >= 0 else ""
+        )
+        self.prev_btn.setEnabled(index > 0)
+        self.next_btn.setEnabled(0 <= index < len(items) - 1)
+
+    def _table_row_changed(self, row: int) -> None:
+        if self._syncing:
+            return
+        item = self._row_items[row] if 0 <= row < len(self._row_items) else None
+        if item is not None:
+            self.list.setCurrentItem(item)
+
+    def _select_table_row(self) -> None:
+        current = self.list.currentItem()
+        row = self._row_items.index(current) if current in self._row_items else -1
+        self._syncing = True
+        if row >= 0:
+            self.table.setCurrentCell(row, 0)
+        else:
+            self.table.clearSelection()
+        self._syncing = False
+
+    def _fill_overview(self) -> None:
+        """Tabulka přehledu z viditelných položek seznamu: nadpis úlohy a pod ním protokoly."""
+        catalog, providers = self._catalog()
+        state = (self._doctor or {}).get("providers", {})
+        items = [self.list.item(row) for row in range(self.list.count())]
+        items = [item for item in items if not item.isHidden()]
+        table = self.table
+        self._syncing = True
+        table.clearSpans()
+        table.setRowCount(len(items))
+        self._row_items = []
+        for row, item in enumerate(items):
+            proto = item.data(ROLE_PROTO)
+            if proto is None:  # nadpis úlohy přes celou šířku
+                self._row_items.append(None)
+                head = set_text(table, row, 0, item.text().strip(), bold=True, muted=True)
+                head.setFlags(Qt.ItemFlag.NoItemFlags)
+                table.setSpan(row, 0, 1, table.columnCount())
+                table.setRowHeight(row, 34)
+                continue
+            self._row_items.append(item)
+            table.setRowHeight(row, table.verticalHeader().defaultSectionSize())
+            summary = self._summary(proto, catalog, providers)
+            set_text(
+                table,
+                row,
+                COL_NAME,
+                proto.display_name,
+                bold=True,
+                tooltip=proto.display_description,
+            )
+            set_pill(
+                table,
+                row,
+                COL_ORIGIN,
+                tr("přibalený") if proto.builtin else tr("vlastní"),
+                "neutral" if proto.builtin else "accent",
+                tooltip=str(proto.path) if proto.path else tr("přibalený k aplikaci"),
+            )
+            features = str(len(summary.features)) if summary is not None else "–"
+            columns = str(summary.columns) if summary is not None else "–"
+            set_text(table, row, COL_FEATURES, features, right=True)
+            set_text(table, row, COL_COLUMNS, columns, right=True)
+            needed = summary.providers if summary is not None else []
+            missing = [
+                contract.PROVIDER_LABELS.get(name, name)
+                for name in needed
+                if name not in contract.MODELLESS_PROVIDERS
+                and name in state
+                and not state[name].get("ready")
+            ]
+            needs = set_text(
+                table,
+                row,
+                COL_NEEDS,
+                ", ".join(contract.PROVIDER_SHORT.get(name, name) for name in needed)
+                or (tr("bez modelů") if summary is not None else "–"),
+                muted=True,
+            )
+            if missing:
+                needs.setForeground(QColor(theme.MISSING))
+                needs.setToolTip(
+                    tr("Chybí: {what} (viz Prostředí)").format(what=", ".join(missing))
+                )
+            seconds = self._seconds_per_file(proto.slug())
+            set_text(
+                table,
+                row,
+                COL_SECONDS,
+                tr("~{n:.0f} s").format(n=seconds) if seconds else "–",
+                right=True,
+                muted=True,
+            )
+            set_text(table, row, COL_OPEN, "›", muted=True)
+        fit_height(table)
+        self._syncing = False
+        builtin = sum(1 for p in self._protocols if p.builtin)
+        self.count_label.setText(
+            tr("přibalené: {a} · vlastní: {b}").format(a=builtin, b=len(self._protocols) - builtin)
+        )
+        self._select_table_row()
+        self._update_position()
+
+    def _table_menu(self, pos) -> None:  # noqa: ANN001
+        row = self.table.rowAt(pos.y())
+        item = self._row_items[row] if 0 <= row < len(self._row_items) else None
+        if item is None:
+            return
+        self.list.setCurrentItem(item)
+        proto = item.data(ROLE_PROTO)
+        custom = not proto.builtin
+        menu = Menu(self)
+        menu.add(tr("Otevřít"), lambda: self.show_detail(), key="Enter")
+        if custom:
+            menu.add(tr("Upravit…"), lambda: self.open_editor())
+        menu.add(tr("Vytvořit kopii"), lambda: self.copy_current())
+        menu.add(tr("Export…"), lambda: self.export_current())
+        if custom:
+            menu.add(tr("Přejmenovat…"), lambda: self.rename_current(), icon="rename")
+            menu.addSeparator()
+            menu.add(tr("Smazat…"), lambda: self.delete_current(), icon="delete", danger=True)
+        menu.exec(self.table.viewport().mapToGlobal(pos))
 
     def set_stats_lookup(self, lookup: Callable[[str], float | None]) -> None:
         self._seconds_per_file = lookup
@@ -491,6 +720,7 @@ class ProtocolsPage(QWidget):
         proto.description = ""
         proto.save(self._folder / f"{proto.slug()}.yaml")
         self._reload(proto.name)
+        self.show_detail()
         return self.current()
 
     def _new_clicked(self) -> None:
@@ -518,6 +748,7 @@ class ProtocolsPage(QWidget):
     def _refill(self, current: str = "") -> None:
         """Karty po úlohách (úlohy knihovny v pořadí, pak vlastní protokoly za přibalenými)."""
         catalog, providers = self._catalog()
+        self._row_items = []  # položky seznamu zaniknou, přehled se naplní znovu
         self.list.blockSignals(True)
         self.list.clear()
         self._cards = []
@@ -527,7 +758,10 @@ class ProtocolsPage(QWidget):
         for proto in self._protocols:
             by_task.setdefault(proto.task, []).append(proto)
         for task in sorted(by_task, key=lambda t: (order.get(t, len(order)), t)):
-            head = QListWidgetItem(tasks.label(task).upper())
+            # nadpis úlohy uvnitř karty seznamu: odsazený jako text řádků pod ním
+            head = QListWidgetItem("\u00a0\u00a0\u00a0" + tasks.label(task).upper())
+            head.setSizeHint(QSize(0, 30))
+            head.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
             head.setFlags(Qt.ItemFlag.NoItemFlags)
             head.setForeground(QColor(theme.MUTED))
             font = head.font()
@@ -556,14 +790,21 @@ class ProtocolsPage(QWidget):
             self._select_first_visible()
         self._show(self.current())
 
+    @staticmethod
+    def _summary(
+        proto: Protocol, catalog: list[FeatureInfo], providers: list[FeatureParams] | None
+    ) -> Summary | None:
+        pool = [f for f in catalog if proto.task in f.tasks]
+        if not pool:
+            return None
+        return summarize(proto.select([f.name for f in pool]), pool, providers, proto.config)
+
     def _card_detail(
         self, proto: Protocol, catalog: list[FeatureInfo], providers: list[FeatureParams] | None
     ) -> str:
-        pool = [f for f in catalog if proto.task in f.tasks]
         parts: list[str] = []
-        summary = None
-        if pool:
-            summary = summarize(proto.select([f.name for f in pool]), pool, providers, proto.config)
+        summary = self._summary(proto, catalog, providers)
+        if summary is not None:
             parts.append(tr("{n} sloupců").format(n=summary.columns))
             parts.append(
                 ", ".join(contract.PROVIDER_SHORT.get(p, p) for p in summary.providers)
@@ -575,8 +816,19 @@ class ProtocolsPage(QWidget):
         return " · ".join(parts)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: ANN001, N802
-        if obj is self.list.viewport() and event.type() == QEvent.Type.Resize:
+        if (
+            getattr(self, "list", None) is not None
+            and obj is self.list.viewport()
+            and event.type() == QEvent.Type.Resize
+        ):
             self._fit_cards()
+        elif (
+            obj is getattr(self, "table", None)
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        ):
+            self.open_row(self.table.currentRow())
+            return True
         elif (
             getattr(self, "detail_area", None) is not None
             and obj is self.detail_area.viewport()
@@ -628,6 +880,7 @@ class ProtocolsPage(QWidget):
         current = self.list.currentItem()
         if current is None or current.isHidden():
             self._select_first_visible()
+        self._fill_overview()
 
     def _select_first_visible(self) -> None:
         for row in range(self.list.count()):
@@ -662,7 +915,11 @@ class ProtocolsPage(QWidget):
         current = item.data(ROLE_PROTO) if item is not None else None
         for card_widget in self._cards:
             card_widget.set_current(card_widget.proto is current)
+        self._select_table_row()
+        self._update_position()
         self._show(current)
+        if current is None and self.in_detail():
+            self.show_overview()
 
     def _show(self, proto: Protocol | None) -> None:
         custom = proto is not None and not proto.builtin
@@ -897,6 +1154,7 @@ class ProtocolsPage(QWidget):
         proto = self._copy_of(base, name)
         proto.save(self._folder / f"{proto.slug()}.yaml")
         self._reload(name)
+        self.show_detail()
 
     def delete_current(self) -> None:
         proto = self.current()
@@ -913,6 +1171,7 @@ class ProtocolsPage(QWidget):
             return
         proto.path.unlink(missing_ok=True)
         self._reload("")
+        self.show_overview()
 
     def _reveal_current(self) -> None:
         proto = self.current()
@@ -975,6 +1234,7 @@ class ProtocolsPage(QWidget):
                     proto.name = unique_name(proto.name, taken)
         path = import_protocol(proto, self._folder, self._protocols, overwrite=overwrite)
         self._reload(proto.name)
+        self.show_detail()
         self.note.setText(tr("Importováno do {path}").format(path=path))
         if dropped:
             QMessageBox.information(self, tr("Import protokolu"), dropped)
