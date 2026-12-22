@@ -17,7 +17,7 @@ aplikace (Flet) žije v samostatném repu a volá odsud CLI jako subprocess.
   běží na pohádce, monologu i čtení.
 - **Úlohy**: `phonation`, `ddk`, `spontaneous` (spontánní řeč: pohádka
   i monolog), `reading` (čtený text). Úloha je vlastnost nahrávky,
-  nedetekuje se. Od 0.4.0 (28. 10. 2026, necommitováno) jsou dřívější
+  nedetekuje se. Od 0.4.0 (28. 10. 2026, commit 0945615) jsou dřívější
   `story` a `monologue` jedna úloha, nikde se nelišily; stará jména jsou
   aliasy (`signal.TASK_ALIASES`, `canonical_task`, varování jednou za
   proces) v `discover`, `registry.select`, `Vad.default_for`, `api`
@@ -55,7 +55,7 @@ aplikace (Flet) žije v samostatném repu a volá odsud CLI jako subprocess.
 - Do složky s nahrávkami se **nikdy nezapisuje**, je jen ke čtení.
 - Segmentace má modely `auto` (výchozí: ruční labely, pak cokoli
   v pracovní složce, jinak spočítá conformer – `segments.AUTO_MODEL`,
-  `_compute_auto`; od 15. 12. 2026, necommitováno, verze provideru beze
+  `_compute_auto`; od 15. 12. 2026, commit fa7030a, verze provideru beze
   změny), `labels`, `pyannote` a `conformer`. `speechscope segment` má
   výchozí `--model conformer` (dřív pyannote). Když conformer spočítat
   nejde, chyba „není k dispozici segmentace“ nese důvod a tři cesty.
@@ -194,7 +194,7 @@ Známé meze:
   Řešení je režim TCC (`nvidia-smi -dm 1`), ne parametry knihovny.
   Uživatel zatím nechal být.
 
-## DDK (27. 10. 2026, necommitováno)
+## DDK (27. 10. 2026, commit 4bdd168)
 Zdroj `../ddk_stuff_pro_michala/vycistene/` (Melechovsky), kopie skriptů
 v `legacy/ddk/`. Obecná akustika (F0, CPP, LTAS, MFCC) na `ddk` už není.
 - Provider `ddk_events` (`providers/ddk.py`), síť a logika
@@ -223,7 +223,7 @@ v `legacy/ddk/`. Obecná akustika (F0, CPP, LTAS, MFCC) na `ddk` už není.
 - DirectML: pozice shodné s CPU, 0.23 s proti 1.4 s na nahrávku;
   `onnx_device=auto` výchozí.
 
-## Intenzita 2.0 (29. 10. 2026, necommitováno)
+## Intenzita 2.0 (29. 10. 2026, commit f43434f)
 `acoustic.intensity.stats` měří variabilitu hlasitosti **jen ve znělých
 rámcích**: obálka Praat `To Intensity` (Kaiser 3.2/`min_pitch`=32 ms,
 krok `timestep` 10 ms, dB přepočtené na plný rozsah, sinus amplitudy 1 =
@@ -243,7 +243,7 @@ sezení (`voiced_std*.py`, `*_data2.csv`), do repa nepatří. Testy
 v `test_features_ported2.py`; `test_intenzita_a_pauzy_pres_extract_s_labely`
 teď čeká NaN s důvodem v `notes`, protože syntetika má jen 0.7 s znělé řeči.
 
-## Ořez na hlas u fonace (29. 10. 2026, necommitováno)
+## Ořez na hlas u fonace (29. 10. 2026, commit 7c58fc9)
 Fonace nemá segmentaci a ticho před nasazením hlasu (PN693a1: 3.3 s) šlo
 do výpočtu. Sdílený helper v `pitch.py`: `voiced_extent` (první až poslední
 znělý rámec SWIPE s rezervou), `should_trim`, `trim_to_voice`, parametry
@@ -257,7 +257,7 @@ dávají u CPP a MFCC totéž, u perturbace do 7 % (poloha okna na hranici).
 F0 ořez nemá, `voiced_fraction` u fonace je proto podíl ticha v souboru.
 Testy `tests/test_trim_voice.py`; verze v `test_revision_*` zvednuty.
 
-## CPP 1.3 (30. 10. 2026, necommitováno)
+## CPP 1.3 (30. 10. 2026, commit 4b62f88)
 `acoustic.quality.cpp` počítá medián **jen ze znělých rámců** (`frames` =
 voiced | all, výchozí voiced): znělost SWIPE jako F0 1.1 a intenzita 2.0
 (`f_min` 60, `f_max` 400, `timestep` 0.01, `strength_threshold` 0.3,
@@ -277,7 +277,7 @@ dává skoro totéž (d 0.49) a potřebuje segmentaci; `novad` nejhorší.
 Praat sám znělost neřeší (všechny rámce, průměr), znělé úseky vybírá
 AVQI pitch trackerem. **Normy z kontrol se musí přepočítat.**
 
-## Kontrola kvality nahrávky (31. 10. 2026, necommitováno)
+## Kontrola kvality nahrávky (31. 10. 2026, commit cea34a1)
 `features/acoustic/recording.py`: `acoustic.recording.duration` (délka
 souboru, součet znělých rámců SWIPE jako F0 1.1/intenzita 2.0/CPP 1.3,
 podíl), `acoustic.recording.snr` (percentilový odhad: 90. − 10. percentil
@@ -305,7 +305,7 @@ vzory s hvězdičkou se nepřekládají (`acoustic.timing.*` pauzy už nevybere)
 Výstupní sloupce jsou vždy nové. GUI (`quality.yaml`, cokoli s pauzami)
 musí přejít, součást 0.4.0. Test `test_stara_jmena_pauz_jsou_aliasy`.
 
-## Dechová frekvence RSR (19. 11. 2026, necommitováno)
+## Dechová frekvence RSR (19. 11. 2026, commit a3cb4b8)
 `acoustic.respiration.rate` 1.0 (`timing.py`, `respiration_rate`): rate of
 speech respiration podle Hlavničky 2017 = 60 / medián odstupu začátků po
 sobě jdoucích `pb` (po `four_class_events`, sousední `pb` slité). Přenos
@@ -319,7 +319,7 @@ zkouska.wav 13.25 proti 10.85. Testy v `test_timing_segmentation.py`
 (12 náhodných posloupností proti notebooku). GUI nemá název skupiny
 `respiration`. Verze knihovny zůstala 0.4.0.
 
-## MPT (19. 11. 2026, necommitováno)
+## MPT (19. 11. 2026, commit 0cb7608)
 `acoustic.respiration.mpt` 1.0 (`features/acoustic/respiration.py`), jen
 `phonation`, bez provideru a VAD: nejdelší souvislý běh znělých rámců
 SWIPE (`swipe_voiced_frames`, pravidla jako F0 1.1), výpadky do `max_gap`
@@ -421,7 +421,7 @@ původní výpočty pryč.
   má jiné sloupce, pět nových jmen a provider `phonation_f0`; normy fonace
   (F0, jitter, shimmer, HNR) přepočítat. Verze knihovny zůstala 0.4.0.
 
-## Pauzy 1.4 / 1.2 (10. 12. 2026, necommitováno)
+## Pauzy 1.4 / 1.2 (10. 12. 2026, commit fd67bb7)
 Rozhodnutí uživatele po průzkumu: `acoustic.pauses.all` 1.4 má výchozí
 `merge_adjacent=true` (ticho + navazující nádech = jedna pauza; `silent`
 a `breath` zůstávají po úsecích), `long_pause` 0.2 s místo 0.22 u všech
@@ -438,7 +438,7 @@ mediánu je ~0.1, proto práh jen jako parametr. Nádechy (`pb`) se mezi HC
 a PN neliší (410 vs 415 ms); rozdíl je v tichu kolem nádechu. Věk a
 pohlaví skupin neznámé. **Normy pauz přepočítat, GUI: nové verze.**
 
-## Intenzita 3.0 (10. 12. 2026, necommitováno)
+## Intenzita 3.0 (10. 12. 2026, commit 404a674)
 `acoustic.intensity.stats` podle stdPWR z Dysanu (`legacy/dysan/scripts/feaPWR.m`,
 `loadSignal.m`), rozhodnutí uživatele: znělé rámce SWIPE (ne původní
 segmentace), převzorkování na 16 kHz (`analysis_fs`, soxr), horní propust
@@ -457,7 +457,7 @@ proti 2.0 medián 5.1 → 3.8 dB, Spearman 0.66; nejvíc dělá MAD místo std
 neověřeno (jiná znělost). Skript `pwr/study.py` a CSV ve scratchpadu
 sezení. **Normy přepočítat.** Testy v `test_features_ported2.py`.
 
-## F0 1.2: robustní std (10. 12. 2026, necommitováno)
+## F0 1.2: robustní std (10. 12. 2026, commit 4124562)
 `acoustic.pitch.f0.std` je od 1.2 robustní směrodatná odchylka
 1,4826 × MAD v půltónech (`pitch.robust_std`, stejná definice jako
 `acoustic.pitch.phonation.std`); klasická je v novém sloupci
@@ -500,7 +500,7 @@ Výchozí VAD MATLABu `vadsohn` na fonaci po ~2 s bere vokál jako šum
   originál pak tiše vrací nuly. Náhrady jsou popsané v `make_reference.m`.
 - `.gitignore`: `data/` blokovalo i `tests/data/`, přidáno `!tests/data/`.
 
-## Artikulace 2.2 (15. 12. 2026, necommitováno)
+## Artikulace 2.2 (15. 12. 2026, commit 2a20784)
 `acoustic.articulation.vowels`: rámce s NaN v F1 nebo F2 se v
 `vowel_centers` vynechají před mediánem tokenu (`undefined_formants` =
 drop | keep, výchozí drop), token bez definovaného rámce se přeskočí.
@@ -535,6 +535,10 @@ Revize 15. 12. 2026, opravy schválené uživatelem. Testy `tests/test_edges.py`
   Na 581 fonacích měla 1.0 medián 4.9 dB a 576 pod 15 dB; nově změřitelných
   je 205, medián 29 dB, přidaný šum 20/10 dB vyjde 19.6/10.5. Ticho uvnitř
   fonace nebrat (třepený hlas). GUI musí NaN ukázat jako „nelze změřit“.
+- LTAS 1.4 (18. 12. 2026, commit e6d50a9): u fonace ořez na hlas
+  (`TRIM_PARAMS`) jako CPP a MFCC, `trim_silence=never` = 1.3.
+- Kontrola 20. 12. 2026: 506 testů, doctor v pořádku, ostrý běh všech čtyř
+  úloh bez chyb. Verze knihovny pořád 0.4.0.
 - Neopraveno, čeká na rozhodnutí: definice výpovědi a klauze v `nlp.py`
   (věta začínající i končící slovesem ztratí slovesa, text za poslední tečkou
   se nepočítá, „...“ = tři výpovědi), hlas nad
@@ -620,7 +624,117 @@ Stdout i stderr jsou vždy UTF-8: vstupní bod `cli.run()` volá
 v pyproject je `speechscope.cli:run`, ne `:app`; `app` zůstává pro testy
 (`CliRunner`).
 
-## Stav práce (11. 9. 2026)
+## Stav práce (20. 12. 2026)
+- Verze **0.4.0**, na `main` a pushnuto je všechno až po LTAS 1.4 (`e6d50a9`, 18. 12. 2026);
+  pracovní strom čistý, jen tenhle soubor je schválně mimo git. Poznámka „necommitováno“
+  u starších oddílů už neplatí, u každého je teď commit.
+- Testy 20. 12. 2026: 495 prošlo, 14 přeskočeno (zlaté testy chtějí
+  `SPEECHSCOPE_GOLDEN_DIR` se složkou referenčních nahrávek).
+- Úlohy phonation, ddk, spontaneous, reading (story a monologue jsou aliasy). Providery
+  transcript, segments, nlp, phonemes, ddk_events a phonation_f0 (bez modelu). 51 modulů
+  v `src/speechscope`, feature v `features/acoustic` a `features/linguistic`, registr
+  v `registry.py`, CLI v `cli.py`, smlouva s GUI viz „Rozhraní pro GUI“.
+- GUI (`..\..\SpeechScopeApp`, GitHub `Michsim/SpeechScopeGUI`) knihovnu neimportuje, volá CLI
+  jako podproces; má vlastní `CLAUDE.md` a kopii dokumentace knihovny. Po každé změně
+  feature, sloupců, parametrů nebo `doctor` se v GUI znovu zachytí fixtury
+  (`uv run python packaging/capture_fixtures.py` v repu GUI).
+- Čeká na rozhodnutí: viz „Neopraveno“ v oddílu Opravy po revizi feature a „Otevřené
+  otázky“ na konci tohoto oddílu.
+
+## Jedna feature = jeden modul (20. 12. 2026, pushnuto)
+Kvůli edici Free (balík bez kódu nepovolených feature). Čistý přesun kódu,
+žádná změna jmen, sloupců, verzí ani hodnot.
+- `acoustic.pitch.f0` je `features/acoustic/pitch/f0.py`, obecně
+  `features/<doména>/<skupina>/<jméno>.py` (41 modulů). Sdílené věci jsou
+  v `features/acoustic/common/` (`voicing` = dřívější pomocné funkce z
+  `pitch.py`: `swipe_voiced_frames`, `voiced_at`, ořez na hlas, `robust_std`;
+  `resampling` = `resample_like_librosa`; `pauses` = výpočet pauz,
+  `four_class_events`, `merge_spans`; `ddk`, `phonation`, `recording`) a
+  `features/linguistic/common/` (`lexical`, `syntactic`). **Starší oddíly
+  tohoto souboru jmenují původní soubory** (`timing.py`, `spectral.py`,
+  `pitch.py`, `quality.py`, `phonation.py`, `ddk.py`...), ty už neexistují.
+- Pravidlo: modul feature importuje jen z `common` a z jádra, nikdy jiný
+  modul feature; nic jiného v knihovně modul feature neimportuje. Proto jde
+  kterýkoli vynechat: registr načte, co najde (`walk_packages`), `list --json`
+  vrátí jen to, co je, chybějící feature = chyba výběru. Nová feature = nový
+  soubor na cestě podle jména; co sdílí s jinou, patří do `common`.
+- `list --json` a `list --params X --json` mají nové pole `module`
+  (`speechscope.features.acoustic.pitch.f0`); instalátor z něj pozná, který
+  soubor (`.py` nebo `.pyd`) k feature patří. Edice = seznam jmen feature
+  v GUI, v knihovně se kvůli změně seznamu nic nemění.
+- Testy `tests/test_feature_modules.py`: cesta odpovídá jménu, nikdo
+  neimportuje modul feature (statický rozbor importů), kopie knihovny jen
+  s deseti moduly a úplně bez feature běží (`list`, `extract`).
+- Ověřeno: `list --json`, `--providers`, `--params` a `--lang en` bajtově
+  shodné před přidáním `module`; `extract` všech čtyř úloh na skutečných
+  nahrávkách se stejnou pracovní složkou dal 461 čísel přesně shodných se
+  starým kódem; 511 testů včetně zlatých.
+- Co vynecháním nezmizí: backend fonace (`phonation_analysis.py` počítá F0,
+  jitter, shimmer, HNR, subharmonické i třes dohromady), `common/pauses.py`
+  (výpočet pauz je pro všechny tři stejný) a ostatní `common`.
+- Modulů je teď 101 místo 51 (i `__init__.py` balíčků skupin); překlad
+  Cythonem v GUI s tím musí počítat. Jména loggerů feature se změnila.
+- Vedlejší nález, neřešeno: první běh se segmentací čerstvě z modelu a další
+  běh ze segmentace v pracovní složce (časy na 6 desetinných míst) dávají
+  mírně jiná čísla (čtení ESBAD: CPPS 8.318 vs 8.379, CPP 16.348 vs 16.341,
+  pauzy na 13. místě). Stejné před rozdělením i po něm.
+
+## Artikulační tempo 1.3 (21. 12. 2026, commit c98a17c, pushnuto)
+`acoustic.timing.speech_rate` 1.3: sloupec `articulation_rate` má nový výchozí
+`speech_time=pauses` = doba od prvního do posledního slova bez pauz ze
+segmentace (`segments.pauses()`, navazující slité) dlouhých aspoň `min_pause`
+(0.2 s, práh na celou pauzu, tolerance `DURATION_EPS`); funkce
+`speech_time_without_pauses`. Rozhodnutí uživatele 21. 12. 2026 (nahradit
+výchozí). Důvod: součet trvání slov z Whisperu obsahoval většinu pauz, na 149
+monolozích (dualtask) bylo artikulační tempo jen o 8 % nad tempem řeči při
+21 % pauz. `speech_time=words` dá 1.2 a segmentaci nepotřebuje; `speech_rate`
+a ostatní sloupce beze změny. Feature teď ve výchozím stavu chce `segments`
+(bez segmentace jsou všechny čtyři sloupce NaN). ESBAD monolog: 3.07 → 3.48
+(tempo řeči 2.48), čtení 1.92 → 2.44. **Normy artikulačního tempa přepočítat,
+GUI: nová verze, tempo potřebuje segmentaci.** Testy v `test_revision_timing.py`
+a `test_edges.py`. Na větší sadě neověřeno (práh 0.15/0.2/0.25 neporovnán).
+
+## Edice Free a Team (záměr z 20. 12. 2026, v knihovně zatím nic)
+Rozhodnuto v GUI, tady jen co z toho plyne pro knihovnu. **V knihovně se kvůli tomu
+zatím nic neměnilo.**
+- Jeden kód, dva instalátory. **Team** = všechno jako dnes. **Free** = bez rozšířeného
+  režimu GUI, jen vybrané feature, bez změny parametrů; nikdo nemá z instalace vyčíst kód
+  knihovny.
+- Feature ve Free (určil uživatel): ty, které GUI používá v hodnocení pacienta, vždy jen
+  u své úlohy, u fonace navíc `acoustic.quality.perturbation`, všude kontrola kvality
+  (`acoustic.recording.*`, u DDK `acoustic.ddk.count`). Fonace: `pitch.phonation`,
+  `quality.cpp`, `quality.perturbation`, `respiration.mpt`. DDK: `ddk.rate`,
+  `ddk.regularity`, `ddk.vot`. Čtení a spontánní řeč: `articulation.vowels`,
+  `intensity.stats`, `pauses.all`, `pitch.f0`, `respiration.rate`, `timing.speech_rate`;
+  spontánní řeč navíc `linguistic.lexical.content_density|mattr|ngrams` a
+  `linguistic.syntactic.csr|mlu|sdl`. Seznam drží GUI (`backend/free_features.py`, odvozený
+  z jeho `dimensions.yaml` a `task_axes.yaml`) a posílá knihovně feature jmenovitě.
+- **Dnes to hlídá jen GUI.** CLI je v balíku, takže Free jde obejít z příkazové řádky. Co
+  bude knihovna potřebovat: 1) běžet i bez modulů feature, které Free balík neobsahuje
+  (**hotovo 20. 12. 2026**, viz „Jedna feature = jeden modul“);
+  2) případně hlásit edici (`version --json` nebo `doctor`), GUI ji pak jen čte;
+  3) spouštěč pro přeloženou knihovnu, viz dál.
+- **Zkouška nativního překladu** (20. 12. 2026, na kopii mimo repo): Cython přeložil
+  všech 51 modulů beze změny zdrojáků (`language_level=3`, `binding=True`,
+  `annotation_typing=False`), 21 s, 51 `.pyd`, 6 MB. Přeložená knihovna dala bajtově shodný
+  `list --json`, `list --providers --json`, `--lang en list --json`, `list --params`
+  a `models list --json`, prošla celou sadu testů (495 + 14 přeskočeno jako zdrojová),
+  `doctor` v pořádku a `extract` fonace na `tests/data/phonation_matlab/synth.wav` dal
+  tabulku shodnou na všech 85 číslech za stejný čas. Datové soubory (`models/*.pt`,
+  `translations/en.yaml`, `py.typed`) se musí zkopírovat vedle `.pyd`.
+- Pasti překladu: `python -m speechscope.cli` s přeloženým `cli` nejde („No code object
+  available“), funguje `python -c "from speechscope.cli import app; app()"` nebo malý
+  spouštěč `.py`; instalátor GUI (`packaging/build.ps1`) i příkaz knihovny v GUI volají
+  dnes `-m speechscope.cli`. Setuptools nenajde Build Tools 18 sám, pouštět z
+  `vcvars64.bat` s `DISTUTILS_USE_SDK=1`. `.pyd` jsou vázané na verzi Pythonu (cp311).
+  V souborech zůstávají čitelná jména funkcí a tříd a texty (docstringy, hlášky),
+  algoritmus ne. Skripty zkoušky jsou v repu GUI v `docs/mockups/edice-free/nativni-zkouska/`
+  (mimo git).
+- Nezkoušeno: běh v instalaci (samostatný Python z `build.ps1`), přepis a lingvistika
+  na reálné nahrávce, zlaté testy, vynechání modulů feature.
+- Nerozhodnuto: licence pro Team instalátor, jestli Free smí „Jen segmentace · Jen přepis“.
+
+## Stav práce k 11. 9. 2026 (starší záznamy, nechané pro historii)
 Na `main` je všechno: jádro, CLI, providery, všech osm přenesených
 legacy modulů, okna conformeru, doctor, ONNX segmentace, balík modelů.
 Verze 0.2.0 (b8f42bc): smlouva 2 (`begin`, `stage`), průběžný CSV,
@@ -629,12 +743,12 @@ commit 04b8df6 (onnxruntime mimo stdout, doctor a vzdálená plocha).
 GUI 0.2.0 tuhle verzi očekává (`contract.KNOWN_LIBRARY_VERSION`).
 Instalátor 0.2.0 z rána poslední dvě opravy neobsahuje, přebalit.
 
-**Nálezy z GUI (10. 9. 2026), opraveno, necommitováno:** UTF-8 výstup bez
+**Nálezy z GUI (10. 9. 2026), opraveno, commit 60a58af:** UTF-8 výstup bez
 `PYTHONUTF8`, `list --params <provider>` a `list --providers`; 5 nových
 testů v `test_cli.py`. GUI má dočasně opsané parametry providerů
 v `contract.PROVIDER_PARAMS`, po téhle změně je může smazat.
 
-**Revize feature (12. 9. 2026), necommitováno:** lingvistické feature
+**Revize feature (12. 9. 2026), commit a84e4b4:** lingvistické feature
 vyhazují `InsufficientData` místo `0.0` (MATTR/PMI s oknem širším než
 přepis, n-gramy pod 30 slov, žádné sloveso, žádná tečka); zlatý test to
 čeká v `notes`, protože legacy odvozoval okno z počtu tokenů s mezerou, ale
@@ -651,7 +765,7 @@ všechny shodné. **Zavedeno:** feature `ltas` verze 1.1 s parametrem
 funkce `ltas()` sama je beze změny, zlatý test wrapperu dává legacy
 stejně převzorkovaný signál. Změna algoritmu, patří do samostatného commitu.
 
-**Revize akustických feature (12. 9. 2026), necommitováno, 247 testů +
+**Revize akustických feature (12. 9. 2026), commity a84e4b4 až cec5d0b, 247 testů +
 22 zlatých na referenční složce.** Studie a skripty variant jsou ve
 scratchpadu sezení (`studie_akusticke_feature.md`, `exp_*.py`), do repa
 nepatří. Každá změna algoritmu má parametr pro reprodukci legacy hodnoty a
@@ -782,7 +896,7 @@ bez modelů. Celá dávka (2 nahrávky, všechny feature pro monolog,
 `--progress-json`) dala 112 sloupců bez poznámek za 272 s, z toho většina
 Whisper.
 
-**Překlady popisů (12. 9. 2026), necommitováno:** `texts.py` + katalog
+**Překlady popisů (12. 9. 2026), commit 1367c58:** `texts.py` + katalog
 `translations/en.yaml` (221 klíčů: feature.<jméno>.description|outputs.<sloupec>|params.<parametr>,
 provider.<jméno>.params.<parametr>). `--lang` na úrovni aplikace nastaví
 `SPEECHSCOPE_LANG`, `list` (tabulka, `--json`, `--params`, `--providers`)

@@ -57,18 +57,22 @@ src/speechscope/
             conformer_vad.py   # vlastní WavLM, Conformer a CRF
     features/
         __init__.py
-        acoustic/
-            quality.py      # cpp, cpps
-            pitch.py        # f0 statistiky
-            phonation.py    # fonace: F0, subharmonické, DVA, třes
-            perturbation.py # jitter, shimmer, HNR fonace
-            intensity.py    # intenzita a pauzy
-            spectral.py     # ltas, mfcc
-            timing.py       # speech rate
-            articulation.py # vowel articulation
+        acoustic/           # jedna feature = jeden modul, cesta podle jména
+            common/         # sdílené: voicing, resampling, pauses, ddk, phonation, recording
+            pitch/          # f0.py, phonation.py
+            quality/        # cpp.py, perturbation.py, subharmonics.py, tremor.py, vocal_arrest.py
+            intensity/      # stats.py
+            spectral/       # ltas.py, mfcc.py
+            timing/         # speech_rate.py, rhythm.py
+            pauses/         # all.py, silent.py, breath.py
+            respiration/    # mpt.py, rate.py
+            articulation/   # vowels.py
+            recording/      # duration.py, snr.py, clipping.py
+            ddk/            # rate.py, regularity.py, deceleration.py, vot.py, ...
         linguistic/
-            lexical.py
-            syntactic.py
+            common/         # lexical.py, syntactic.py
+            lexical/        # mattr.py, ngrams.py, ...
+            syntactic/      # mlu.py, csr.py, ...
 legacy/                 # staré laboratorní skripty, mimo git
 tests/
     data/               # jen syntetické signály
@@ -78,6 +82,17 @@ tests/
     test_cli.py
     golden/             # zlaté testy, skipnou se bez referenčních dat
 ```
+
+**Jedna feature, jeden modul.** `acoustic.pitch.f0` je
+`features/acoustic/pitch/f0.py`; `list --json` vrací modul v poli `module`.
+Co potřebuje víc feature, je v `common/`. Modul feature importuje jen
+z `common` a z jádra, nikdy jiný modul feature. Kterýkoli modul feature
+proto jde z instalace vynechat: registr načte, co najde, `list` vrátí jen
+to, co je, a žádost o chybějící feature skončí chybou výběru. Užší edice
+knihovny se tak skládá seznamem jmen feature, ne zásahem do kódu
+(`tests/test_feature_modules.py`). Výpočet prodloužené fonace je společný
+backend (`providers/backends/phonation_analysis.py`), ten se takhle
+nedělí.
 
 ---
 
@@ -350,7 +365,7 @@ Smlouva `--progress-json` beze změny podle CLAUDE.md.
 | `timing` (notebook) | `acoustic.pauses.silent.median` (DPI), `acoustic.pauses.breath.median` (DBI), `acoustic.timing.rhythm` (VSDR, STE, ΔSSR), `acoustic.respiration.rate` (RSR, `rate_of_speech_respiration`) | spontaneous, reading | segments, jen čtyři třídy conformeru |
 | `ltas` | `acoustic.spectral.ltas` | všechny kromě ddk | segments (volitelně) |
 | `mfcc` | `acoustic.spectral.mfcc` | všechny kromě ddk | segments (volitelně) |
-| `speech_rate` | `acoustic.timing.speech_rate` | spontaneous, reading | transcript, segments jen pro `speech_time` jiný než `words` |
+| `speech_rate` | `acoustic.timing.speech_rate` | spontaneous, reading | transcript, segments (ne pro `speech_time=words`) |
 | `vowel_articulation` | `acoustic.articulation.vowels` | jen čeština | vlastní LSTM detektor |
 | `linguistics` | `linguistic.lexical.*`, `linguistic.syntactic.*` | spontaneous, reading | transcript |
 | DDK (Melechovsky: `predict_EVO_step1/2`, `featextract_final`) | `acoustic.ddk.rate` (DDKrate), `.regularity` (DDKreg), `.deceleration` (Acce), `.vot.median` (VOT), `.vot.iqr` (iqrVOT), `.vowel_length` (VowLen), `.intensity.slope` (slope), `.intensity.rirv` (RIRV) | ddk, jen /pataka/ | ddk_events (síť v ONNX) |

@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.timing.speech_rate",
-  "version": "1.2",
+  "version": "1.3",
   "tasks": [
     "reading",
     "spontaneous"
@@ -24,7 +24,7 @@
   "description": "",
   "outputs": {
     "speech_rate": "Syllables per second from the first to the last word (syll/s)",
-    "articulation_rate": "Syllables per second relative to speech time (syll/s)",
+    "articulation_rate": "Syllables per second relative to speech time without pauses (syll/s)",
     "speech_rate_variability": "Standard deviation of the rate across windows (syll/s)",
     "word_count": "Number of recognised words (-)"
   },
@@ -39,14 +39,21 @@
       ]
     },
     "speech_time": {
-      "default": "words",
+      "default": "pauses",
       "type": "str",
-      "description": "Speech time for the articulation rate: words (sum of word durations from Whisper as in the legacy script), segments_in_words (segmentation speech only inside word intervals, i.e. the segmentation cuts out pauses that Whisper absorbed into a word) or segments (all speech from the segmentation)",
+      "description": "Speech time for the articulation rate: pauses (time from the first to the last word without segmentation pauses of at least min_pause), words (sum of word durations from Whisper as in the legacy script and version 1.2), segments_in_words (segmentation speech only inside word intervals) or segments (all speech from the segmentation)",
       "choices": [
+        "pauses",
         "words",
         "segments_in_words",
         "segments"
       ]
+    },
+    "min_pause": {
+      "default": 0.2,
+      "type": "float",
+      "description": "Shortest pause subtracted from the speech time with speech_time=pauses (s); shorter silence (a plosive closure) belongs to articulation. Silence followed by a breath is one pause",
+      "ge": 0
     },
     "language": {
       "default": "",

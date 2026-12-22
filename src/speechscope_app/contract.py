@@ -283,9 +283,11 @@ def needs_models(providers: Iterable[str]) -> bool:
 
 # Providery z `optional_requires`: feature je chce jen při některém nastavení.
 # Knihovna v `list --json` hlásí jen jména, podmínku má v kódu; tady je
-# (feature, provider) -> (parametr, výchozí hodnota, se kterou provider nepotřebuje).
-OPTIONAL_REQUIRES: dict[tuple[str, str], tuple[str, str]] = {
-    ("acoustic.timing.speech_rate", "segments"): ("speech_time", "words"),
+# (feature, provider) -> (parametr, hodnota, se kterou provider nepotřebuje, výchozí
+# hodnota parametru v knihovně). Tempo 1.3 (22. 12. 2026) má výchozí `pauses`, tedy
+# segmentaci chce, dokud protokol výslovně neřekne `words` (do 1.2 to bylo naopak).
+OPTIONAL_REQUIRES: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("acoustic.timing.speech_rate", "segments"): ("speech_time", "words", "pauses"),
 }
 
 
@@ -298,8 +300,8 @@ def optional_provider_needed(feature: str, provider: str, params: Mapping[str, A
     rule = OPTIONAL_REQUIRES.get((feature, provider))
     if rule is None:
         return bool(params)
-    param, without = rule
-    return str(params.get(param, without)) != without
+    param, without, default = rule
+    return str(params.get(param, default)) != without
 
 
 # Krátké popisky do tabulek.

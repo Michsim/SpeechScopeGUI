@@ -1,7 +1,7 @@
 {
   "kind": "feature",
   "name": "acoustic.timing.speech_rate",
-  "version": "1.2",
+  "version": "1.3",
   "tasks": [
     "reading",
     "spontaneous"
@@ -24,7 +24,7 @@
   "description": "",
   "outputs": {
     "speech_rate": "Slabiky za sekundu od prvního do posledního slova (slab/s)",
-    "articulation_rate": "Slabiky za sekundu vztažené k času řeči (slab/s)",
+    "articulation_rate": "Slabiky za sekundu vztažené k času řeči bez pauz (slab/s)",
     "speech_rate_variability": "Směrodatná odchylka tempa přes okna (slab/s)",
     "word_count": "Počet rozpoznaných slov (-)"
   },
@@ -39,14 +39,21 @@
       ]
     },
     "speech_time": {
-      "default": "words",
+      "default": "pauses",
       "type": "str",
-      "description": "Řečový čas pro artikulační tempo: words (součet trvání slov z Whisperu jako starý skript), segments_in_words (řeč ze segmentace jen uvnitř intervalů slov, tedy segmentace vyřízne pauzy, které Whisper zabalil do slova) nebo segments (celá řeč ze segmentace)",
+      "description": "Řečový čas pro artikulační tempo: pauses (čas od prvního do posledního slova bez pauz ze segmentace dlouhých aspoň min_pause), words (součet trvání slov z Whisperu jako starý skript a verze 1.2), segments_in_words (řeč ze segmentace jen uvnitř intervalů slov) nebo segments (celá řeč ze segmentace)",
       "choices": [
+        "pauses",
         "words",
         "segments_in_words",
         "segments"
       ]
+    },
+    "min_pause": {
+      "default": 0.2,
+      "type": "float",
+      "description": "Nejkratší pauza, která se u speech_time=pauses odečte od řečového času (s); kratší ticho (závěr plozivy) patří k artikulaci. Ticho a navazující nádech jsou jedna pauza",
+      "ge": 0
     },
     "language": {
       "default": "",

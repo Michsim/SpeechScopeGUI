@@ -143,12 +143,13 @@ def test_describe_and_unique_name(tmp_path: Path) -> None:
 
 
 def test_volitelny_provider_podle_parametru(fake_library) -> None:  # noqa: ANN001
-    """Tempo řeči chce segmentaci jen s `speech_time` jiným než words (knihovna 16. 12. 2026)."""
+    """Tempo řeči chce segmentaci, dokud `speech_time` není words; od tempa 1.3
+    (knihovna 22. 12. 2026) je výchozí `pauses`, takže ji chce i bez nastavení."""
     name = "acoustic.timing.speech_rate"
     catalog = fake_library.features("reading")
     info = next(f for f in catalog if f.name == name)
     assert info.requires == ["transcript"] and info.optional_requires == ["segments"]
-    assert summarize([name], catalog).providers == ["transcript"]
+    assert "segments" in summarize([name], catalog).providers
     config = {name: {"speech_time": "words"}}
     assert summarize([name], catalog, config=config).providers == ["transcript"]
     config = {name: {"speech_time": "segments_in_words"}}

@@ -347,7 +347,7 @@ Přenos laboratorních skriptů běží. Hotové jsou tyhle feature:
 | `acoustic.pitch.f0` | statistiky základní frekvence (SWIPE) v půltónech i Hz, kontura bez rámců na mezi hledání a mimo medián ±12 půltónů; `std` je robustní směrodatná odchylka 1,4826 × MAD, klasická je v `std_classic`; `median`, `mean`, `min` a `max` jsou v Hz, medián a průměr v půltónech nad referencí jsou v `median_st` a `mean_st`; souvislá řeč, na fonaci je `acoustic.pitch.phonation`; pod 1 s znělých rámců (`min_voiced_seconds`) se nic nevydá (verze 1.3) | `std`, `std_classic`, `median`, `mean`, `max`, `min`, `median_st`, `mean_st`, `range`, `voiced_fraction` |
 | `acoustic.spectral.ltas` | tvar dlouhodobého průměrného spektra po převzorkování na 16 kHz (`analysis_fs`), u souvislé řeči s VAD, u fonace po ořezu ticha před hlasem a za ním (`trim_silence`, verze 1.4) | `mean`, `std`, `skew`, `kurt` |
 | `acoustic.spectral.mfcc` | statistiky MFCC c1 až c16 a jejich regresních delt, Slaneyho banka filtrů 133–6854 Hz jako MATLAB originál, výběrová std, u souvislé řeči s VAD (delty uvnitř úseků), u fonace po ořezu na hlas; MATLAB dají `filterbank=slaney delta_method=difference_padded outlier_threshold=matlab`, verzi 1.2 `filterbank=mel std_ddof=0 delta_method=regression_clamped` (verze 2.1) | 50 sloupců: `mean_c1`–`mean_c16`, `std_c1`–`std_c16`, `std_delta_c1`–`std_delta_c16`, `global_c1_16`, `global_delta_c1_16` |
-| `acoustic.timing.speech_rate` | tempo řeči ze slabik v přepisu (jádra samohlásek); řečový čas pro artikulační tempo z Whisperu, volitelně upřesněný segmentací (`speech_time`), jinak segmentaci nepotřebuje (verze 1.2) | `speech_rate`, `articulation_rate`, `speech_rate_variability`, `word_count` |
+| `acoustic.timing.speech_rate` | tempo řeči ze slabik v přepisu (jádra samohlásek); artikulační tempo vztažené k času od prvního do posledního slova bez pauz ze segmentace dlouhých aspoň 0,2 s (`min_pause`; ticho s navazujícím nádechem je jedna pauza); `speech_time=words` dá hodnotu verze 1.2 a segmentaci nepotřebuje (verze 1.3) | `speech_rate`, `articulation_rate`, `speech_rate_variability`, `word_count` |
 | `acoustic.intensity.stats` | relativní intenzita jen ve znělých rámcích (SWIPE), bez segmentace: převzorkování na 16 kHz, horní propust 60 Hz, exponenciální obálka 20 ms s nulovou fází na celém signálu a teprve pak výběr znělých vzorků; `std` je robustní směrodatná odchylka 1,4826 × MAD. `envelope=praat` + `std_method=classic` dává verzi 2.0, `frames=all` + `envelope=moving_average` + `std_method=classic` s VAD verzi 1.0 (verze 3.0) | `median`, `mean`, `std`, `kurt`, `voiced_fraction` |
 | `acoustic.pauses.all` | všechny pauzy = všechna neřeč ze segmentace (conformer tiché pauzy i nádechy, pyannote non-speech) bez úvodu a konce; sousední úseky (ticho a navazující nádech) se slévají do jedné pauzy, `merge_adjacent=false` dá každý úsek zvlášť; dlouhé pauzy od `long_pause` (0,2 s) v témže běhu; bez jediné pauzy jsou počty a podíl 0 a délky NaN (verze 1.5, dřív `acoustic.timing.pauses`) | `count`, `per_minute`, `ratio`, `median`, `mean`, `std`, `long_count`, `long_median` |
 | `acoustic.pauses.silent` | jen tiché pauzy (`ps`, jen conformer); medián bez ořezu okrajů je DPI (verze 1.3, dřív `acoustic.timing.silences`) | stejné jako `all` |
@@ -454,15 +454,16 @@ němá francouzská koncovka *-ent* o jednu víc); syntaktické feature
 u němčiny neumí sloveso na konci věty. Před prvním použitím jazyka je
 rozumné projít jednu nahrávku ručně.
 
-Segmentaci potřebují pauzy, rytmus a dechová frekvence. Tempo řeči jen
-s `speech_time=segments` nebo `segments_in_words`, intenzita jen s `--vad`.
+Segmentaci potřebují pauzy, rytmus, dechová frekvence a tempo řeči (kvůli
+artikulačnímu tempu; s `speech_time=words` ne), intenzita jen s `--vad`.
 
 Feature, které změnily algoritmus, mají parametr, kterým dostaneš hodnotu
 starého skriptu: CPP `f0_min=55 f0_max=500 search_offset=0.001
 trend_min_q=0 trend_max_q=0 frames=all smoothing_edges=zeros` a `--no-vad`,
-F0 `drop_bounds=false outlier_semitones=0 min_voiced_seconds=0`, tempo `syllable_method=pyphen` (řečový čas z Whisperu
-je výchozí; `speech_time=segments_in_words` ho nechá upřesnit segmentací
-uvnitř slov, `segments` vezme celou řeč ze segmentace), artikulace
+F0 `drop_bounds=false outlier_semitones=0 min_voiced_seconds=0`, tempo `syllable_method=pyphen speech_time=words` (řečový čas jako součet
+trvání slov z Whisperu; výchozí `pauses` odečítá pauzy ze segmentace od
+`min_pause`, `segments_in_words` bere řeč ze segmentace uvnitř slov,
+`segments` celou řeč ze segmentace), artikulace
 `center_method=kmeans vowel_portion=full time_step=0.02 area_quantity=short`, pauzy
 `trim_edges=false`. CPP, LTAS a MFCC mají u spontaneous a reading VAD
 zapnutý ve výchozím stavu. `acoustic.pauses.all` slévá sousední úseky (legacy `merge_adjacent=false`),
