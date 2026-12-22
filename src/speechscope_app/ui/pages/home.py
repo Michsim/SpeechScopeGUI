@@ -26,6 +26,7 @@ je jen v Prostředí v rozšířeném režimu. Po instalaci blok zmizí.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -72,6 +73,50 @@ class QueueEntry:
     seconds: float | None = None  # odhad; None = neznámý
     indices: tuple[int, ...] = ()  # pozice dávek ve frontě hlavního okna
     warn: bool = False  # norma: štítek žlutě, bývá dlouhá
+
+
+def queue_row(
+    number: int,
+    entry: QueueEntry,
+    on_remove: Callable[[tuple[int, ...]], None],
+    on_click: Callable[[], None] | None = None,
+) -> QWidget:
+    """Řádek fronty: pořadí, název, úlohy jako štítky, odhad a ✕; sdílí Domů a Výsledky."""
+    row = QWidget()
+    row.setMinimumHeight(40)
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(10)
+    no = QLabel(str(number))
+    no.setObjectName("muted")
+    no.setFixedWidth(16)
+    no.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    layout.addWidget(no)
+    name = QLabel(entry.title)
+    name.setObjectName("queue_name")
+    bold = name.font()
+    bold.setBold(True)
+    name.setFont(bold)
+    layout.addWidget(name)
+    for chip in entry.chips:
+        layout.addWidget(
+            pill(chip, "warn" if entry.warn else "neutral"), 0, Qt.AlignmentFlag.AlignVCenter
+        )
+    layout.addStretch(1)
+    when = QLabel(rough_seconds(entry.seconds) if entry.seconds is not None else "")
+    when.setObjectName("muted")
+    layout.addWidget(when)
+    remove = QPushButton("✕")
+    remove.setFlat(True)
+    remove.setFixedWidth(40)
+    remove.setToolTip(tr("Vyndat z fronty"))
+    remove.setAccessibleName(tr("Vyndat z fronty"))
+    indices = entry.indices
+    remove.clicked.connect(lambda: on_remove(indices))
+    layout.addWidget(remove)
+    if on_click is not None:
+        row.mousePressEvent = lambda event: (event.accept(), on_click())  # type: ignore[method-assign]
+    return row
 
 
 @dataclass(frozen=True, slots=True)
@@ -533,41 +578,13 @@ class HomePage(QWidget):
         return [w.findChild(QLabel, "queue_name") for w in self._queue_widgets]
 
     def _queue_row(self, number: int, entry: QueueEntry) -> QWidget:
-        row = QWidget()
-        row.setMinimumHeight(40)
-        layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
-        no = QLabel(str(number))
-        no.setObjectName("muted")
-        no.setFixedWidth(16)
-        no.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(no)
-        name = QLabel(entry.title)
-        name.setObjectName("queue_name")
-        bold = name.font()
-        bold.setBold(True)
-        name.setFont(bold)
-        layout.addWidget(name)
-        for chip in entry.chips:
-            layout.addWidget(
-                pill(chip, "warn" if entry.warn else "neutral"), 0, Qt.AlignmentFlag.AlignVCenter
-            )
-        layout.addStretch(1)
-        when = QLabel(rough_seconds(entry.seconds) if entry.seconds is not None else "")
-        when.setObjectName("muted")
-        layout.addWidget(when)
-        remove = QPushButton("✕")
-        remove.setFlat(True)
-        remove.setFixedWidth(40)
-        remove.setToolTip(tr("Vyndat z fronty"))
-        remove.setAccessibleName(tr("Vyndat z fronty"))
-        indices = entry.indices
-        remove.clicked.connect(lambda: self.queue_remove_requested.emit(indices))
-        layout.addWidget(remove)
         # klik na řádek = fronta v přehledu Výsledků (ne Průběh běžící dávky)
-        row.mousePressEvent = lambda event: (event.accept(), self.queue_requested.emit())  # type: ignore[method-assign]
-        return row
+        return queue_row(
+            number,
+            entry,
+            lambda indices: self.queue_remove_requested.emit(indices),
+            lambda: self.queue_requested.emit(),
+        )
 
     def set_progress(self, processed: int, total: int) -> None:
         if total > 0:
