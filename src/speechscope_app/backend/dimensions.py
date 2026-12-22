@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +35,7 @@ import yaml
 
 from .. import contract, i18n
 from ..i18n import tr
-from . import meta, tasks
+from . import bundled, meta, tasks
 from .norms import (
     BOTH,
     DEFAULT_WINDOW,
@@ -125,9 +124,7 @@ def parse_dimensions(data: dict[str, Any]) -> list[Dimension]:
 def load_dimensions(path: Path | None = None) -> list[Dimension]:
     """Dimenze ze souboru, bez cesty ty přibalené."""
     if path is None:
-        text = (resources.files("speechscope_app") / "assets" / "dimensions.yaml").read_text(
-            encoding="utf-8"
-        )
+        text = bundled.read_text("assets", "dimensions.yaml")
     else:
         text = path.read_text(encoding="utf-8")
     return parse_dimensions(yaml.safe_load(text) or {})
@@ -514,9 +511,7 @@ def parse_task_items(data: dict[str, Any]) -> TaskItems:
 def load_task_items(path: Path | None = None) -> TaskItems:
     """Položky os pavouka podle úloh; bez cesty přibalené `assets/task_axes.yaml`."""
     if path is None:
-        text = (resources.files("speechscope_app") / "assets" / "task_axes.yaml").read_text(
-            encoding="utf-8"
-        )
+        text = bundled.read_text("assets", "task_axes.yaml")
     else:
         text = path.read_text(encoding="utf-8")
     return parse_task_items(yaml.safe_load(text) or {})

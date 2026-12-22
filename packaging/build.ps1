@@ -88,6 +88,11 @@ try {
             Copy-Item (Join-Path $Root "src\speechscope_app") $nativeGui -Recurse
             Get-ChildItem $nativeGui -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
             if ($Free) { Remove-Item -Recurse -Force (Join-Path $nativeGui "speechscope_app\fake") }
+            # YAML (dimenze, ulohy, nazvy, prahy, protokoly) do modulu _packed, at nejsou na disku
+            $env:PYTHONUTF8 = "1"
+            uv run --no-project --python $PythonVersion python "packaging\pack_assets.py" `
+                (Join-Path $nativeGui "speechscope_app")
+            Check "pack_assets"
             Use-Compiler
             $env:PYTHONUTF8 = "1"
             uv run --no-project --python $PythonVersion --with cython --with setuptools `

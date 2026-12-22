@@ -11,7 +11,6 @@ import re
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -19,6 +18,7 @@ import yaml
 
 from .. import contract, i18n
 from ..i18n import tr
+from . import bundled
 from .command import ExtractRequest
 
 if TYPE_CHECKING:
@@ -350,13 +350,11 @@ def import_protocol(
 def builtin_protocols() -> list[Protocol]:
     """Protokoly přibalené k aplikaci."""
     out: list[Protocol] = []
-    root = resources.files("speechscope_app") / "protocols"
-    for entry in sorted(root.iterdir(), key=lambda e: e.name):
-        if entry.name.endswith((".yaml", ".yml")):
-            data = yaml.safe_load(entry.read_text(encoding="utf-8")) or {}
-            proto = Protocol.from_dict(data)
-            proto.builtin = True
-            out.append(proto)
+    for name in bundled.names("protocols"):
+        data = yaml.safe_load(bundled.read_text("protocols", name)) or {}
+        proto = Protocol.from_dict(data)
+        proto.builtin = True
+        out.append(proto)
     return out
 
 

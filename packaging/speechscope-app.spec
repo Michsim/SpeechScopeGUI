@@ -22,6 +22,10 @@ includes = ["protocols/*.yaml", "assets/*"]
 if not FREE:  # falešná knihovna je režim pro vývoj; její katalog prozrazuje feature mimo Free
     includes += ["fake/fixtures/*.json", "fake/fixtures/params/*.json"]
 datas = collect_data_files("speechscope_app", includes=includes)
+if NATIVE:
+    # YAML (dimenze, osy úloh, názvy, prahy, protokoly) jsou v nativním balíku uvnitř
+    # přeloženého modulu `_packed` (packaging/pack_assets.py), na disk nejdou
+    datas = [d for d in datas if not d[0].lower().endswith((".yaml", ".yml"))]
 
 a = Analysis(
     [str(ROOT / "packaging" / "entry.py")],
@@ -55,6 +59,8 @@ if NATIVE:
         ".".join(p.relative_to(native_root).parts[:-1] + (p.name.split(".")[0],)) for p in built
     }
     names |= {n[: -len(".__init__")] for n in names if n.endswith(".__init__")}
+    if "speechscope_app._packed" not in names:
+        raise SystemExit("nativní překlad GUI nemá modul _packed (packaging/pack_assets.py)")
     missing = [
         e[0] for e in a.pure if e[0].startswith("speechscope_app") and e[0] not in names
     ]

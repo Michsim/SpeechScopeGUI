@@ -12,11 +12,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from importlib import resources
 
 import yaml
 
 from .. import i18n
+from . import bundled
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,18 +28,14 @@ class FeatureLabel:
 
 @lru_cache(maxsize=1)
 def _table() -> dict[str, dict[str, str]]:
-    text = (resources.files("speechscope_app") / "assets" / "feature_labels.yaml").read_text(
-        encoding="utf-8"
-    )
+    text = bundled.read_text("assets", "feature_labels.yaml")
     data = yaml.safe_load(text) or {}
     return {str(k): dict(v or {}) for k, v in (data.get("labels") or {}).items()}
 
 
 @lru_cache(maxsize=1)
 def _features() -> dict[str, dict[str, str]]:
-    text = (resources.files("speechscope_app") / "assets" / "feature_labels.yaml").read_text(
-        encoding="utf-8"
-    )
+    text = bundled.read_text("assets", "feature_labels.yaml")
     data = yaml.safe_load(text) or {}
     return {str(k): dict(v or {}) for k, v in (data.get("features") or {}).items()}
 

@@ -19,13 +19,13 @@ import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from importlib import resources
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from ..i18n import language, tr
+from . import bundled
 from . import tasks as tasks_mod
 
 logger = logging.getLogger(__name__)
@@ -219,9 +219,7 @@ def default_checks() -> list[Check]:
     """Přibalené prahy z `assets/quality.yaml`."""
     cached = _cache.get("")
     if cached is None:
-        text = (resources.files("speechscope_app") / "assets" / "quality.yaml").read_text(
-            encoding="utf-8"
-        )
+        text = bundled.read_text("assets", "quality.yaml")
         cached = parse_checks(yaml.safe_load(text) or {})
         _cache[""] = cached
     return cached
