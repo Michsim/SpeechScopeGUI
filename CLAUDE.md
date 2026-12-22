@@ -1044,13 +1044,15 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
 
 ## Edice Free a Team (20. 12. 2026, krok 1 v GUI)
 - Rozhodnuto: jeden kód, edice vzniká až při sestavení instalátoru (dva instalátory; Free balík kód navíc
-  neobsahuje, knihovna nativně přeložená, seznam feature hlídá knihovna). **Free nemá rozšířený režim a má omezený
+  neobsahuje, knihovna nativně přeložená, feature mimo edici se do Free balíku nepřibalí). **Free nemá rozšířený režim a má omezený
   seznam feature; všechno ostatní, co Free neumí, je v Team verzi pod rozšířeným režimem.** GUI se proto ptá jen
   na `settings.advanced`, žádné druhé podmínky podle edice.
 - `backend/edition.py`: `current()` = `team` (výchozí, vývoj) nebo `free` z přepínače `--edition free`
   (`main.py`, `set_edition`) nebo z `SPEECHSCOPE_EDITION`; `allows_advanced()`. Ve Free vrací
   `AppSettings.advanced` vždy False (uložená volba zůstane) a Nastavení přepínač rozšířeného režimu neukáže.
-  Až bude edici hlásit knihovna, změní se jen `current()`.
+  **Knihovna edici nezná a znát nebude** (rozhodnuto 22. 12. 2026: interně se používá celá): seznam feature Free
+  určuje GUI (`free_features`) a sestavení podle něj moduly z knihovny smaže, takže v instalaci Free fyzicky nejsou;
+  sestavení si na konci ověří, že knihovna nabízí přesně feature edice.
 - Pod rozšířený režim nově patří: **Porovnání skupin a běhů** (`RunsPage.set_advanced`: lišta „vybráno n ·
   Porovnat…“, položka nabídky; `ResultsPage.set_advanced`: Porovnat skupiny…), **Víc pacientů** v průvodci
   Hodnocení (`AssessmentBuildWidget._kinds`), **parametry** v editoru protokolu. Dřív pod ním už byly úpravy
@@ -1083,7 +1085,7 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   `Library.features(task)` ve Free vrací jen tyto feature (editor, protokoly, souhrny i katalog Hodnot, takže
   ostatní sloupce se neukážou) a `MainWindow._launch` pošle knihovně feature jmenovitě (`proto.select` nad
   povoleným katalogem, bez domény; prázdný výběr = jen kvalita), `protocol.yaml` běhu zůstává původní. Povoluje se
-  celá feature se všemi sloupci (F0 má 10 sloupců, v hodnocení je jen SD). Hlídá to zatím jen GUI, ne knihovna.
+  celá feature se všemi sloupci (F0 má 10 sloupců, v hodnocení je jen SD). Při běhu ze zdrojáků to hlídá jen GUI (knihovna je celá), v instalaci Free ty moduly nejsou.
 - **Import protokolu ve Free** (`ProtocolsPage._strip_for_free`): protokol z plné verze přijde o `config`
   (parametry) a o feature mimo edici, hláška řekne, co se vynechalo. Skutečný běh ve Free hlídá
   `test_free_edition_run_sends_only_allowed_features` (knihovna dostane jmenovitý seznam, bez domény).
@@ -1154,7 +1156,7 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
 - Zbývá z kroku 1: hlášky a log knihovny (anglicky), popisy měření na dlaždicích (z knihovny, technické), cesty
   a názvy složek běhů; dříve vyjmenovaná technická jména na obrazovce (viz seznam v diskusi: Hodnoty, detail nahrávky, protokoly, Průběh,
   Prostředí, skupina Providery v editoru), import protokolu s parametry ve Free, seznam feature podle edice
-  (čeká na tabulku od týmu a na knihovnu). Snímky `docs/mockups/edice-free/` mimo git.
+  (čeká na tabulku od týmu). Snímky `docs/mockups/edice-free/` mimo git.
 
 ## PDF zpráva z hodnocení (20. 12. 2026)
 - Mockup https://claude.ai/artifact/8tsahpopFEQ3pfJvZnmjnC (`docs/mockups/pdf-zprava/` mimo git).
@@ -1532,6 +1534,12 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   feature nemění, proto se nezavedly; frekvence třesu (`ff0t`, `fat`) je nestabilní
   (vybírá jedinou nejsilnější stopu), spolehlivější je jen hloubka (`pf0t`, `pat`).
   Fixtury a kopie dokumentace obnovené 18. 12. 2026.
+- Tempo 1.3 (knihovna 22. 12. 2026, `c98a17c`, verze stále 0.4.0): `acoustic.timing.speech_rate` bere pro
+  artikulační tempo řečový čas od prvního do posledního slova bez pauz ze segmentace od 0,2 s (výchozí
+  `speech_time=pauses`, nový parametr `min_pause`; `words` dá hodnotu 1.2 a segmentaci nepotřebuje); `speech_rate`
+  beze změny. Segmentaci tedy feature chce i bez nastavení: `contract.OPTIONAL_REQUIRES` nese i výchozí hodnotu
+  parametru (`pauses`). Artikulační tempo (NSR) je v dimenzi Timing i v osách čtení a spontánní řeči: normy
+  a hodnocení přepočítat, verzi 1.2 → 1.3 GUI hlásí samo. Fixtury a kopie dokumentace obnovené 22. 12. 2026.
 - Knihovna zapisuje `features.csv` průběžně po každé nahrávce (přes
   `.part` a přejmenování). Po Zrušit nebo chybě GUI ukáže částečnou
   tabulku. Soubor nesmí být během běhu otevřený v Excelu, **ani GUI ho
@@ -1711,6 +1719,10 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   u rozpracované normy i hodnocení je v nabídce `plan_more_btn` (`plan_discard_action`, skryté `discard_btn` nese
   text a stav, `_sync_plan_menu`); červené Zrušit… u běžícího výpočtu zůstává. Rozpracované hodnocení má hlavičku
   `StatusHeader(flat=True)` s návratem „‹ Pacienti“ jako hotový pacient.
+  **Nadpis úlohy v přehledu Protokolů je nízký šedý pruh** (22. 12. 2026, týž mockup, artboard 29; úloha jako
+  sloupec z artboardu 28 zamítnuta): barva záhlaví tabulky, malé tučné písmo, počet protokolů („FONACE · 1“),
+  výška `GROUP_HEIGHT`; kreslí `_GroupBandDelegate` z `GROUP_ROLE` (text položky je prázdný), dřív stejně vysoký
+  bílý řádek splýval s protokolem pod sebou.
   **Rozhodnuto, že zůstává:** seznam Dimenzí, jak je; barevný pruh u karet skupin v Porovnání (zatím).
 - Změny GUI nejdřív navrhnout (text, mockup), pak psát; snímek před
   commitem. Návrhy jsou v `docs/navrh-gui-2.md`.

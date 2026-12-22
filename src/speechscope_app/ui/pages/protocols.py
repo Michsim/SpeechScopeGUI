@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QBoxLayout,
     QComboBox,
@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QStackedWidget,
+    QStyledItemDelegate,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -213,6 +214,40 @@ def _table(headers: list[str], stretch: int = 0) -> QTableWidget:
 
 
 # sloupce přehledu
+GROUP_HEIGHT = 28  # nízký pruh s názvem úlohy nad jejími protokoly
+GROUP_ROLE = Qt.ItemDataRole.UserRole + 61  # (název úlohy, počet protokolů) u řádku pruhu
+
+
+class _GroupBandDelegate(QStyledItemDelegate):
+    """První sloupec přehledu: řádek s `GROUP_ROLE` nakreslí jako šedý pruh přes celou
+    šířku (název úlohy malým tučným písmem a počet protokolů), ostatní řádky nechá být."""
+
+    def paint(self, painter, option, index) -> None:  # noqa: ANN001
+        group = index.data(GROUP_ROLE)
+        if not group:
+            super().paint(painter, option, index)
+            return
+        name, count = group
+        rect = option.rect
+        painter.save()
+        painter.fillRect(rect, QColor(theme.NEUTRAL_SOFT))
+        painter.setPen(QColor(theme.BORDER))
+        painter.drawLine(rect.bottomLeft(), rect.bottomRight())
+        font = QFont(option.font)
+        font.setPointSizeF(font.pointSizeF() * 0.85)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor(theme.MUTED))
+        text_rect = rect.adjusted(9, 0, -9, 0)
+        flags = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        painter.drawText(text_rect, flags, name)
+        width = painter.fontMetrics().horizontalAdvance(name)
+        font.setBold(False)
+        painter.setFont(font)
+        painter.drawText(text_rect.adjusted(width, 0, 0, 0), flags, f" · {count}")
+        painter.restore()
+
+
 COL_NAME, COL_ORIGIN, COL_FEATURES, COL_COLUMNS, COL_NEEDS, COL_SECONDS, COL_OPEN = range(7)
 
 
@@ -288,6 +323,7 @@ class ProtocolsPage(QWidget):
         bar.addStretch(1)
         overview_layout.addLayout(bar)
         self.table = QTableWidget()
+        self.table.setItemDelegateForColumn(COL_NAME, _GroupBandDelegate(self.table))
         style_table(
             self.table,
             [
@@ -572,10 +608,20 @@ class ProtocolsPage(QWidget):
             proto = item.data(ROLE_PROTO)
             if proto is None:  # nadpis úlohy přes celou šířku
                 self._row_items.append(None)
-                head = set_text(table, row, 0, item.text().strip(), bold=True, muted=True)
+                # nízký šedý pruh v barvě záhlaví tabulky (22. 12. 2026, mockup artboard 29):
+                # stejně vysoký bílý řádek splýval s protokolem pod sebou; widget v buňce,
+                # kreslí `_GroupBandDelegate`,
+                # protože styl ::item barvu položky přebíjí a widget v buňce měl bílý okraj
+                count = 0
+                for later in items[row + 1 :]:
+                    if later.data(ROLE_PROTO) is None:
+                        break
+                    count += 1
+                head = set_text(table, row, 0, "")
                 head.setFlags(Qt.ItemFlag.NoItemFlags)
+                head.setData(GROUP_ROLE, (item.text().strip().upper(), count))
                 table.setSpan(row, 0, 1, table.columnCount())
-                table.setRowHeight(row, 34)
+                table.setRowHeight(row, GROUP_HEIGHT)
                 continue
             self._row_items.append(item)
             table.setRowHeight(row, table.verticalHeader().defaultSectionSize())
