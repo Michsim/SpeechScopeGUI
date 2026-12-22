@@ -679,6 +679,47 @@ def test_selection_keeps_metadata_bar_and_enter_moves_down(
     assert page.files.merged(page.files.keys()[0])["subject"] == "PD009"
 
 
+def test_analysis_tasks_are_one_table_with_header(
+    qtbot: QtBot, settings: AppSettings, recordings: Path
+) -> None:
+    """Krok 2 Analýzy: úlohy jsou řádky jedné tabulky se záhlavím sloupců."""
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    page = window.batch_page
+    page.set_folder(recordings)
+    page.go_to_step(2)
+    assert page.task_header is not None
+    assert page.task_header.labels() == ["úloha", "protokol", "co je potřeba", "odhad"]
+    rows = list(page._task_rows.values())
+    assert rows and all(r.property("look") == "table" for r in rows)
+    assert rows[0].details.text() == "Co se počítá"
+    assert page.rows_layout.indexOf(page.task_header) == 0
+
+
+def test_add_column_button_stays_in_header(
+    qtbot: QtBot, settings: AppSettings, recordings: Path
+) -> None:
+    """„+“ v záhlaví zůstává hned za posledním sloupcem i po přidání sloupců; dřív se při
+    druhé stavbě změřila roztažená šířka posledního sloupce a tlačítko odjelo za okraj."""
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    window.resize(1366, 768)
+    window.show()
+    page = window.batch_page
+    page.set_folder(recordings)
+    window.nav.setCurrentRow(PAGE_BATCH)
+    qtbot.wait(100)
+    table = page.files
+    header = table.horizontalHeader()
+    for column in ("age", "sex"):
+        assert page.add_meta_column(column) == column
+        qtbot.wait(50)
+        last = table.columnCount() - 1
+        assert table._last_natural < header.sectionSize(last)  # poslední je roztažený
+        assert table.add_btn.isVisible()
+        assert table.add_btn.geometry().right() < header.width()
+
+
 def test_metadata_edits_and_custom_columns_reach_run(
     qtbot: QtBot, settings: AppSettings, recordings: Path
 ) -> None:
@@ -1238,7 +1279,7 @@ def test_home_cards_running_strip_and_norm_warning(
         "speechscope_app.ui.pages.assessment.AssessmentDialog.exec",
         lambda self: QDialog.DialogCode.Rejected,
     )
-    assess.runs_link.linkActivated.emit("runs")
+    assess.runs_btn.click()
     assert window.nav.currentRow() == PAGE_ASSESSMENT
     for button, target in (
         (home.env_btn, PAGE_ENV),
@@ -1707,6 +1748,10 @@ def test_home_queue_groups_plans_and_removes(
     assert [w.text() for w in home.queue_entries()] == ["Hodnocení P-017", "Pilot", "Druhá"]
     assert not home.queue_more.isHidden() and "+1" in home.queue_more.text()
     assert "5" in home.queue_title.text()
+    # Výsledky ukazují tytéž řádky (hodnocení jednou, ne dávku na úlohu), bez omezení počtu
+    runs = window.runs_page
+    assert runs.queue_names() == ["Hodnocení P-017", "Pilot", "Druhá", "Třetí"]
+    assert "5" in runs.queue_title.text()
 
     # dvě dávky hodnocení naráz: s potvrzením
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)
@@ -1718,6 +1763,8 @@ def test_home_queue_groups_plans_and_removes(
     assert home.queue_more.isHidden()
     home.queue_remove_requested.emit((0,))  # jedna dávka bez ptaní
     assert [w.text() for w in home.queue_entries()] == ["Druhá", "Třetí"]
+    runs.queue_remove_requested.emit((0,))  # ✕ ve Výsledcích dělá totéž
+    assert runs.queue_names() == ["Třetí"]
 
 
 def test_free_edition_has_no_advanced_mode(qtbot: QtBot, settings: AppSettings) -> None:

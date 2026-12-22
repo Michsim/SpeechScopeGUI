@@ -152,9 +152,9 @@ PENDING_BAND = "pending"  # štítek karty se teprve spočítá (líně, po zobr
 BADGE_CHUNK = 4  # kolik karet se vyhodnotí v jednom tiku časovače
 OLDEST_VISIT_COLOR = "#c026d3"  # nejstarší ze tří vyšetření v pavouku Vývoje (fialová)
 WINDOWS: tuple[tuple[str, int | None], ...] = (  # výchozí ±5 (30. 10. 2026)
-    ("± 3 let", 3),
-    ("± 5 let", 5),
-    ("± 10 let", 10),
+    (tr("± {n} let").format(n=3), 3),
+    (tr("± {n} let").format(n=5), 5),
+    (tr("± {n} let").format(n=10), 10),
     (tr("bez omezení"), None),
 )
 

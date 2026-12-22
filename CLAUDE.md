@@ -1148,6 +1148,15 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   proto to tady nešlo navodit. `i18n._free_words` zástupné symboly vynechává (`_PLACEHOLDER`),
   `test_free_words_keep_placeholders` to hlídá pro všechny texty. Instalace přes starší verzi maže celé
   `{app}\speechscope-lib` a `{app}\_internal` (`[InstallDelete]`), ne jen balíček knihovny.
+- **Přibalené YAML nejsou v nativní instalaci na disku** (22. 12. 2026, rozhodnuto): dimenze, osy úloh, názvy
+  měření, prahy kvality a přibalené protokoly čte jen `backend/bundled.py` (`read_text(složka, soubor)`,
+  `names(složka)`, `packed()`); při vývoji ze souborů balíčku, v nativním sestavení (Free vždy, Team s `-Native`)
+  z modulu `speechscope_app._packed`, který před překladem vyrobí `packaging/pack_assets.py` (obsah stlačený zlib,
+  konce řádků LF) a spec pak YAML do balíku nedá (a bez `_packed` sestavení spadne). Uživatel si tak úpravou
+  přibalených souborů aplikaci nerozbije a návrh hodnocení není čitelný; je to schování, ne šifrování. **Nový
+  přibalený YAML číst vždy přes `bundled`**, ne přes `resources.files`. Na disku zůstávají obrázky a překlady
+  (`assets/i18n`). Ověřeno zkušebním sestavením Free: v `_internal\speechscope_app` žádný YAML, kouřový test prošel.
+  Test `tests/test_bundled.py`.
 - **Stažení modelů jen v rozšířeném režimu** (21. 12. 2026, rozhodnuto): Stáhnout modely… nestáhne model DDK
   (jen s tokenem) a klinika má dostat balík, vedle Modelů ze souboru… jen mátlo. Na Domů v Prvním nastavení
   už není (`HomePage.download_btn` a `download_requested` zrušeny), v Prostředí a v nabídce Aplikace jen
@@ -1216,6 +1225,9 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   Analýza → `BatchPage.set_group_by`) a Odebrat sloupec…; u pevných sloupců Přidat sloupec › a
   Odebrat šedě s důvodem (rozhodnutí uživatele: Přidat jen u pevných, Vyplnit u metadat ano).
   Analýza i Údaje nahrávek; tabulka pacientů průvodce ne.
+- **„+“ v záhlaví po přidání sloupce** (22. 12. 2026, chyba): `MetaTable` před měřením šířek vypne roztažení
+  posledního sloupce; při druhé stavbě se jinak do `_last_natural` změřila roztažená šířka a „+“ odjelo za okraj
+  tabulky (zbývala jen nabídka Metadata ▾). `test_add_column_button_stays_in_header`.
 - **Odebrat jeden sloupec** (1. 11. 2026, varianta 1 + 2): `MetaTable` má pravé tlačítko na záhlaví
   sloupce metadat (`_header_menu` → `request_remove`, dotaz `confirm_remove`) a `remove_column`:
   přidaný sloupec zmizí i s hodnotami, sloupec ze základu (manifest) jen v `_removed` (soubor se
@@ -1723,6 +1735,29 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   sloupec z artboardu 28 zamítnuta): barva záhlaví tabulky, malé tučné písmo, počet protokolů („FONACE · 1“),
   výška `GROUP_HEIGHT`; kreslí `_GroupBandDelegate` z `GROUP_ROLE` (text položky je prázdný), dřív stejně vysoký
   bílý řádek splýval s protokolem pod sebou.
+  **Popisek osy pavouka „úloha · část“ je na dva řádky** (22. 12. 2026, `spider_chart._label_lines`): anglické
+  „Spontaneous speech · acoustics“ na jednom řádku pavouka po úlohách zase zmenšilo. Věkové okno „± {n} let“ jde
+  přes `tr` (v angličtině zůstávalo česky).
+  **Karta hodnocení ve Výsledcích se jmenuje podle obsahu** (22. 12. 2026; průvodce jede přes mřížku i pro jedno
+  vyšetření a „pacient · Vývoj v čase“ mátlo): `run.json` nese `visits` (data vyšetření plánu jednoho pacienta,
+  `Job.plan_visits`, `RunInfo.visits`, `RunGroup.visits`), `display_name` = „P-017 · hodnocení 22. 12. 2026“,
+  u víc dat „P-017 · 2 vyšetření“, starší běh bez dat „P-017 · hodnocení“; Otevřít v Hodnocení u jednoho
+  vyšetření otevře to vyšetření, Vývoj v čase jen od dvou. **Fronta ve Výsledcích má stejné řádky jako na Domů**
+  (`home.queue_row` sdílený, `RunsPage.set_queue(QueueEntry…)`, `queue_remove_requested` →
+  `remove_queue_entry`, `queue_names()`): hodnocení nebo norma jeden řádek s úlohami jako štítky, dřív řádek
+  na dávku („1. … · čeká“); Průběh (`RunPage`) vypisuje dávky dál jednotlivě.
+  **Průvodce Hodnocení a krok 2 Analýzy** (22. 12. 2026, týž mockup, artboardy 31 a 32; dlaždice úloh z 30 a 33
+  zamítnuty; snímky `docs/mockups/pruvodce-vzhled/` mimo git). Hodnocení: karta Pacient má nadpis uvnitř, popisky
+  nad poli (`task_rows.caption`) a vpravo za čarou normu (`SeriesEditor.norm_box`, `norm_slot`; co norma obsahuje, je jen v nápovědě u ⓘ `norm_help`, text vedle výběru uživatel nechtěl;
+  průvodce tam výběr normy přesouvá přes `_place_norm`, pruh `norm_bar` zůstává jen u Víc pacientů a formuláře);
+  mřížka vyšetření je vysoká podle řádků, bez vodorovného posuvníku, volné místo dostanou sloupce úloh
+  (`_fit_columns`, záhlaví musí být Interactive, s ResizeToContents se `resizeSection` ignoruje); řádek protokolů
+  je nízký šedý řádek s názvem (zkrácený `ElidedLabel`, původ v nápovědě), vysoký jen s výběrem protokolu nebo
+  varováním; buňka úlohy ukazuje „n ✓ · délka“; „…nebo z hotových běhů“ je tlačítko `AssessPage.runs_btn`.
+  Analýza: Název běhu a Jazyk nahrávek ve vlastní kartě `run_card` s popisky nad poli; úlohy jsou řádky jedné
+  tabulky `rows_box` (`QFrame#tasktable`) pod záhlavím `TaskHeader` (úloha, protokol, co je potřeba, odhad;
+  stejné okraje, pevné šířky a poměry jako `TaskRowWidget(table=True)`, proto sedí nad sloupci), ⓘ je tlačítko
+  Co se počítá. Průvodci Nová norma a formulář jednoho vyšetření mají řádky úloh dál jako karty.
   **Rozhodnuto, že zůstává:** seznam Dimenzí, jak je; barevný pruh u karet skupin v Porovnání (zatím).
 - Změny GUI nejdřív navrhnout (text, mockup), pak psát; snímek před
   commitem. Návrhy jsou v `docs/navrh-gui-2.md`.

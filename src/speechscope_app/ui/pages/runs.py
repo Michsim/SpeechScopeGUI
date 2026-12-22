@@ -41,7 +41,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
-    QListWidget,
     QProgressBar,
     QPushButton,
     QSizePolicy,
@@ -70,7 +69,7 @@ from ..widgets.inputs import JoinedButtons
 from ..widgets.menu import Menu
 from ..widgets.run_history import STATUS_ROLES, Entry, _format_seconds, entry_contains
 from .compare import ComparePage
-from .home import RecentEntry
+from .home import QueueEntry, RecentEntry, queue_row
 from .results import ResultsPage
 from .run import RunPage
 
@@ -188,6 +187,7 @@ def recent_entry(entry: Entry) -> RecentEntry:
 class RunsPage(QWidget):
     """Přehled běhů a detail běhu se záložkami Hodnoty · Průběh."""
 
+    queue_remove_requested = Signal(tuple)  # ✕ u řádku fronty: pozice dávek ve frontě
     detail_shown = Signal(str)  # VALUES | PROGRESS po otevření detailu (testy, hlavní okno)
 
     def __init__(
@@ -264,19 +264,24 @@ class RunsPage(QWidget):
         self.run_bar.setTextVisible(False)
         self.run_bar.setFixedHeight(8)
         rc.addWidget(self.run_bar)
-        self.queue_list = QListWidget()
-        self.queue_list.setMaximumHeight(84)
-        rc.addWidget(self.queue_list)
-        queue_row = QHBoxLayout()
-        queue_row.addStretch(1)
-        self.queue_remove_btn = QPushButton(tr("Vyndat z fronty"))
-        self.queue_remove_btn.clicked.connect(self._remove_queued)
+        # fronta stejnými řádky jako na Domů (22. 12. 2026): dávky jednoho hodnocení nebo
+        # normy jsou jeden řádek s úlohami jako štítky, ✕ vyndá celý řádek
+        queue_head = QHBoxLayout()
+        self.queue_title = QLabel("")
+        self.queue_title.setObjectName("muted")
+        queue_head.addWidget(self.queue_title, 1)
         self.queue_clear_btn = QPushButton(tr("Vyprázdnit frontu"))
         self.queue_clear_btn.clicked.connect(lambda: self.run_page.queue_clear.emit())
-        queue_row.addWidget(self.queue_remove_btn)
-        queue_row.addWidget(self.queue_clear_btn)
-        rc.addLayout(queue_row)
-        self._queue_widgets = (self.queue_list, self.queue_remove_btn, self.queue_clear_btn)
+        queue_head.addWidget(self.queue_clear_btn)
+        rc.addLayout(queue_head)
+        self.queue_box = QWidget()
+        self.queue_rows = QVBoxLayout(self.queue_box)
+        self.queue_rows.setContentsMargins(0, 0, 0, 0)
+        self.queue_rows.setSpacing(0)
+        rc.addWidget(self.queue_box)
+        self._queue_entries: list[QueueEntry] = []
+        self._queue_row_widgets: list[QWidget] = []
+        self._queue_widgets = (self.queue_title, self.queue_box, self.queue_clear_btn)
         for widget in self._queue_widgets:
             widget.hide()  # fronta jen, když něco čeká (`set_queue`)
         # karta jen na výšku obsahu: s prázdným filtrem se jinak natáhla přes stránku
@@ -722,25 +727,32 @@ class RunsPage(QWidget):
         self.run_bar.setValue(0)
         self.run_cancel_btn.setEnabled(False)
         self.run_open_btn.setEnabled(False)
-        self.running_card.setVisible(self.queue_list.count() > 0)
+        self.running_card.setVisible(bool(self._queue_entries))
         self._update_detail_chrome()
 
-    def set_queue(self, titles: list[str]) -> None:
-        self.queue_list.clear()
-        for i, text in enumerate(titles, start=1):
-            self.queue_list.addItem(tr("{i}. {title} · čeká").format(i=i, title=text))
+    def set_queue(self, entries: list[QueueEntry]) -> None:
+        """Čekající dávky po řádcích jako na Domů (jeden řádek na hodnocení nebo normu)."""
+        if entries != self._queue_entries:
+            self._queue_entries = list(entries)
+            for widget in self._queue_row_widgets:
+                widget.hide()  # deleteLater maže až z fronty událostí, napřed skrýt
+                widget.deleteLater()
+            self._queue_row_widgets = []
+            for number, entry in enumerate(entries, start=1):
+                row = queue_row(
+                    number, entry, lambda indices: self.queue_remove_requested.emit(indices)
+                )
+                self.queue_rows.addWidget(row)
+                self._queue_row_widgets.append(row)
+            count = sum(len(e.indices) or 1 for e in entries)
+            self.queue_title.setText(tr("Ve frontě · {n}").format(n=count))
         for widget in self._queue_widgets:
-            widget.setVisible(bool(titles))
-        # výška podle počtu čekajících (nejvýš tři řádky), prázdné místo nepřidává
-        self.queue_list.setFixedHeight(min(3, max(1, len(titles))) * 26 + 6)
-        self.running_card.setVisible(bool(titles) or self._live_dir is not None)
+            widget.setVisible(bool(entries))
+        self.running_card.setVisible(bool(entries) or self._live_dir is not None)
 
-    def _remove_queued(self) -> None:
-        row = self.queue_list.currentRow()
-        if row < 0 and self.queue_list.count():
-            row = 0
-        if row >= 0:
-            self.run_page.queue_remove.emit(row)
+    def queue_names(self) -> list[str]:
+        """Názvy řádků fronty (pro testy)."""
+        return [w.findChild(QLabel, "queue_name").text() for w in self._queue_row_widgets]
 
     def live_dir(self) -> Path | None:
         return self._live_dir if self.run_page.runner.running else None

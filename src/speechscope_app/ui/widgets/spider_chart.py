@@ -80,6 +80,15 @@ class Overlay:
     fill_alpha: float = 0.0
 
 
+def _label_lines(label: str) -> list[str]:
+    """Řádky popisku osy: „úloha · část“ se dělí na dva, ostatní zůstávají na jednom."""
+    return label.split(" · ", 1)
+
+
+def _label_width(metrics: QFontMetrics, label: str) -> int:
+    return max(metrics.horizontalAdvance(line) for line in _label_lines(label))
+
+
 class SpiderChart(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -111,7 +120,7 @@ class SpiderChart(QWidget):
         font = QFont(self.font())
         font.setBold(True)
         metrics = QFontMetrics(font)
-        label_w = max(metrics.horizontalAdvance(a.label) for a in self._axes)
+        label_w = max(_label_width(metrics, a.label) for a in self._axes)
         width = min(rect.width(), rect.height() + 2 * label_w + 24)
         return QRect(rect.center().x() - width // 2, rect.top(), width, rect.height())
 
@@ -146,17 +155,20 @@ class SpiderChart(QWidget):
         metrics = painter.fontMetrics()
         metrics_h = metrics.height()
         # místo na popisky: vodorovně nejdelší název, svisle dva řádky (název a SD)
-        label_w = max(metrics.horizontalAdvance(a.label) for a in self._axes)
+        label_w = max(_label_width(metrics, a.label) for a in self._axes)
         width = float(label_w + 8)
         n = len(self._axes)
         step = 2 * math.pi / n
         # poloměr podle místa, které každý popisek opravdu potřebuje na své ose (21. 12. 2026):
         # dřív se od půlky šířky odečetl nejdelší název, takže „Spontánní řeč · akustika“
         # na šikmé ose zmenšila pavouka po úlohách na třetinu
-        radius = rect.height() / 2 - 2 * metrics_h - 18
+        # název „úloha · část“ jde na dva řádky (22. 12. 2026): anglické „Spontaneous speech ·
+        # acoustics“ je na jednom řádku tak dlouhé, že pavouka po úlohách zase zmenšilo
+        rows = max(len(_label_lines(a.label)) for a in self._axes)
+        radius = rect.height() / 2 - (rows + 1) * metrics_h - 18
         for i, axis in enumerate(self._axes):
             cos = abs(math.cos(-math.pi / 2 + i * step))
-            text_w = metrics.horizontalAdvance(axis.label) + 8
+            text_w = _label_width(metrics, axis.label) + 8
             if cos > 0.3:  # popisek vedle konce osy
                 radius = min(radius, (rect.width() / 2 - 6 - text_w) / cos - 10)
             elif text_w / 2 > rect.width() / 2 - 6:  # popisek na střed nad nebo pod osou
@@ -309,11 +321,20 @@ class SpiderChart(QWidget):
                 if sin > 0.3
                 else tip.y() - metrics_h / 2
             )
+            lines = _label_lines(axis.label)
+            extra = (len(lines) - 1) * metrics_h  # druhý řádek názvu posune blok nahoru
+            if sin < -0.3:
+                y -= extra
+            elif sin <= 0.3:
+                y -= extra / 2
             box = QRectF(x, y - metrics_h / 2, width, metrics_h)
             painter.setFont(label_font)
             # název dimenze vždy barvou pásma, v normě tedy zeleně
             painter.setPen(QColor(BAND_COLORS.get(axis.band, theme.TEXT)))
-            painter.drawText(box, int(align | Qt.AlignmentFlag.AlignVCenter), axis.label)
+            for line in lines:
+                painter.drawText(box, int(align | Qt.AlignmentFlag.AlignVCenter), line)
+                box = box.translated(0, metrics_h)
+            box = box.translated(0, -metrics_h)
             painter.setFont(small)
             painter.setPen(QColor(BAND_COLORS.get(axis.band, theme.NEUTRAL)))
             painter.drawText(

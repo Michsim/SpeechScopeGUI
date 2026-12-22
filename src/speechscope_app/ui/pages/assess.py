@@ -9,7 +9,7 @@ jednoho pacienta nabídne „Další vyšetření téhož pacienta…“ (`offer
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ...i18n import tr
@@ -31,12 +31,11 @@ class AssessPage(QWidget):
         self.title.setObjectName("page_title")
         self.title.setToolTip(tr("Z nahrávek vznikne vyšetření pacienta se srovnáním s normou."))
         head.addWidget(self.title, 1)
-        self.runs_link = QLabel(tr('<a href="runs">…nebo z hotových běhů</a>'))
-        self.runs_link.setObjectName("muted")
-        self.runs_link.setToolTip(tr("Nahrávky, které už jsou spočítané, bez dalšího výpočtu"))
-        self.runs_link.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
-        self.runs_link.linkActivated.connect(lambda _href: self.runs_requested.emit())
-        head.addWidget(self.runs_link)
+        # tlačítko, ne modrý odkaz (22. 12. 2026)
+        self.runs_btn = QPushButton(tr("Z hotových běhů…"))
+        self.runs_btn.setToolTip(tr("Nahrávky, které už jsou spočítané, bez dalšího výpočtu"))
+        self.runs_btn.clicked.connect(lambda: self.runs_requested.emit())
+        head.addWidget(self.runs_btn)
         layout.addLayout(head)
 
         # po Spustit: další návštěva téhož pacienta bez psaní údajů znovu

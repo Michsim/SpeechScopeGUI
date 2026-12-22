@@ -51,7 +51,7 @@ from ..widgets.elided_label import ElidedLabel
 from ..widgets.inputs import JoinedButtons
 from ..widgets.menu import Menu
 from ..widgets.meta_table import COLUMN_PROP, GROUP_FOLDER, MetaRow, MetaTable
-from ..widgets.task_rows import SHARE_COLORS, SummaryBar, TaskRowWidget
+from ..widgets.task_rows import SHARE_COLORS, SummaryBar, TaskHeader, TaskRowWidget, caption
 
 TASK = "task"  # sloupec úlohy v tabulce nahrávek (z manifestu nebo doplněný)
 
@@ -402,16 +402,23 @@ class BatchPage(QWidget):
         page2_layout.setContentsMargins(0, 0, 0, 0)
         page2_layout.setSpacing(10)
 
+        # Název běhu a jazyk ve vlastní kartě nad úlohami, popisek nad polem (22. 12. 2026,
+        # mockup artboard 32); vysvětlení v tooltipu.
+        self.run_card = QFrame()
+        self.run_card.setObjectName("card")
+        label_row = QHBoxLayout(self.run_card)
+        label_row.setContentsMargins(16, 12, 16, 14)
+        label_row.setSpacing(14)
+        name_column = QVBoxLayout()
+        name_column.setSpacing(4)
+        self.language_column = QVBoxLayout()
+        self.language_column.setSpacing(4)
         task_card = QFrame()
         task_card.setObjectName("card")
         task_layout = QVBoxLayout(task_card)
         task_layout.setContentsMargins(16, 14, 16, 14)
         task_layout.setSpacing(10)
-        # Název běhu nahoře nad úlohami (rozhodnuto 31. 10. 2026), vysvětlení v tooltipu.
-        label_row = QHBoxLayout()
-        label_row.setSpacing(10)
-        label_title = QLabel(tr("Název běhu"))
-        label_title.setObjectName("card_title")
+        label_title = caption(tr("Název běhu"))
         self.run_label_edit = QLineEdit()
         self.run_label_edit.setPlaceholderText(
             tr("nepovinné, třeba pacienti září, kontrola po 3 měsících")
@@ -423,9 +430,10 @@ class BatchPage(QWidget):
         self._label_touched = False
         self.run_label_edit.textEdited.connect(self._label_edited)
         self.run_label_edit.returnPressed.connect(self._run)
-        label_row.addWidget(label_title)
-        label_row.addWidget(self.run_label_edit, 1)
-        task_layout.addLayout(label_row)
+        name_column.addWidget(label_title)
+        name_column.addWidget(self.run_label_edit)
+        label_row.addLayout(name_column, 1)
+        label_row.addLayout(self.language_column)
 
         # Hlavička úloh: nadpis s nápovědou, vpravo co spustit (rozšířený režim) a jazyk
         # (jen když ho některý protokol potřebuje: přepis nebo jazykový rozbor).
@@ -467,8 +475,7 @@ class BatchPage(QWidget):
         )
         self.mode_row.hide()
         head.addWidget(self.mode_row)
-        self.language_label = QLabel(tr("Jazyk"))
-        self.language_label.setObjectName("muted")
+        self.language_label = caption(tr("Jazyk nahrávek"))
         self.language = QComboBox()
         self.language.setToolTip(
             tr(
@@ -479,14 +486,17 @@ class BatchPage(QWidget):
         self.language.currentIndexChanged.connect(self._language_changed)
         self.set_languages(list(contract.DEFAULT_LANGUAGES))
         self.language.setMinimumWidth(150)
-        head.addWidget(self.language_label)
-        head.addWidget(self.language)
+        self.language_column.addWidget(self.language_label)
+        self.language_column.addWidget(self.language)
         task_layout.addLayout(head)
 
-        self.rows_box = QWidget()
+        # úlohy jako řádky jedné tabulky se záhlavím (22. 12. 2026), dřív karta v kartě
+        self.rows_box = QFrame()
+        self.rows_box.setObjectName("tasktable")
         self.rows_layout = QVBoxLayout(self.rows_box)
-        self.rows_layout.setContentsMargins(0, 0, 0, 0)
-        self.rows_layout.setSpacing(6)
+        self.rows_layout.setContentsMargins(1, 1, 1, 1)
+        self.rows_layout.setSpacing(0)
+        self.task_header: TaskHeader | None = None
 
         # Nahrávky bez úlohy (mockup varianta B, 31. 10. 2026): žlutý pruh nad úlohami,
         # „počítat jako“ v normální velikosti a cesta zpět do kroku 1 je doplnit.
@@ -593,6 +603,7 @@ class BatchPage(QWidget):
         body.setStyleSheet("#step2_body { background: transparent; }")
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.addWidget(self.run_card)
         body_layout.addWidget(task_card)
         body_layout.addStretch(1)
         area = QScrollArea()
@@ -1628,10 +1639,17 @@ class BatchPage(QWidget):
             row.deleteLater()
         self._task_rows = {}
         multi = self._multi()
+        if self.task_header is not None:
+            self.rows_layout.removeWidget(self.task_header)
+            self.task_header.hide()
+            self.task_header.deleteLater()
+        self.task_header = TaskHeader(switch=multi)
+        self.rows_layout.addWidget(self.task_header)
         for task in task_keys:
             row = TaskRowWidget(
                 task,
                 switch=multi,
+                table=True,
                 task_choices=None if multi else list(contract.TASKS),
             )
             row.protocol.set_protocols(self._protocols_for(task), current=self._choice_for(task))

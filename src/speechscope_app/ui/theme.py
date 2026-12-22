@@ -126,6 +126,18 @@ QFrame#taskrow:hover {{ border-color: #c7d2fe; }}
 QFrame#taskrow[state="off"] {{ background: #f9fafb; }}
 QFrame#taskrow[state="missing"] {{ background: #fef2f2; border: 1px solid #f87171; }}
 QFrame#taskrow QLabel {{ background: transparent; border: none; }}
+/* tabulka úloh (Analýza): řádky bez rámečku pod společným záhlavím */
+QFrame#tasktable {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px; }}
+QFrame#taskhead {{
+    background: #f3f5f8; border: none; border-bottom: 1px solid {BORDER};
+    border-top-left-radius: 7px; border-top-right-radius: 7px;
+}}
+QFrame#taskhead QLabel {{ background: transparent; border: none; }}
+QFrame#taskrow[look="table"] {{
+    background: transparent; border: none; border-top: 1px solid #eceff3; border-radius: 0;
+}}
+QFrame#taskrow[look="table"][state="off"] {{ background: #f9fafb; }}
+QFrame#taskrow[look="table"][state="missing"] {{ background: #fef2f2; }}
 QFrame#summarybar {{
     background: #f8fafc; border: 1px solid {BORDER}; border-radius: 10px;
 }}

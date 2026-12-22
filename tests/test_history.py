@@ -251,3 +251,15 @@ def test_run_file_keeps_library_and_feature_versions(tmp_path: Path) -> None:
     )
     assert read_run(old).feature_versions == {} and read_run(old).library_version == ""
     assert read_run(broken).feature_versions == {}
+
+
+def test_plan_group_is_named_by_content() -> None:
+    """Karta plánu jednoho pacienta se jmenuje podle obsahu, ne „Vývoj v čase“."""
+    from speechscope_app.backend.history import RunGroup
+
+    def name(visits: tuple[str, ...]) -> str:
+        return RunGroup("id", [], None, "P-017", [], "series", 0, visits).display_name
+
+    assert name(("2026-12-22",)) == "P-017 · hodnocení 22. 12. 2026"
+    assert name(("2026-10-14", "2026-12-03")) == "P-017 · 2 vyšetření"
+    assert name(()) == "P-017 · hodnocení"  # starší běh bez zapsaných dat

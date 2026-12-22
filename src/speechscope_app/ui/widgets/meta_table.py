@@ -1082,6 +1082,9 @@ class MetaTable(QTableWidget):
         header = self.horizontalHeader()
         # vedle textu záhlaví místo pro ▾ (při najetí), aby šipka text nepřekryla
         room = HEADER_BUTTON + 10
+        # roztažení posledního sloupce napřed vypnout: při druhé stavbě (po přidání sloupce)
+        # se jinak změřila jeho roztažená šířka a „+“ odjelo za okraj tabulky (22. 12. 2026)
+        header.setStretchLastSection(False)
         for c in range(1, len(headers)):
             self.resizeColumnToContents(c)  # jedno měření sloupce (hlavička i buňky)
             needed = bold_metrics.horizontalAdvance(headers[c]) + 18 + room

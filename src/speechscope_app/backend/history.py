@@ -101,6 +101,7 @@ class RunInfo:
     # pacient) nebo „multi“ (Víc pacientů); `assessment` je pak id plánu, ne hodnocení
     plan_type: str = ""
     patients: int = 0  # kolik pacientů dávka víc pacientů nese
+    visits: tuple[str, ...] = ()  # data vyšetření plánu jednoho pacienta (ISO), pro název karty
     task: str = ""  # úloha z protocol.yaml; u dávky vlastní úlohy její klíč z run.json
     group_dir: Path | None = None  # složka vyšetření, když je běh v ní vnořený
     library_version: str = ""  # verze knihovny, která běh počítala (z run.json)
@@ -215,6 +216,7 @@ def _info_to_dict(info: RunInfo) -> dict[str, Any]:
         "patient": info.patient,
         "plan_type": info.plan_type,
         "patients": info.patients,
+        "visits": list(info.visits),
         "task": info.task,
         "library_version": info.library_version,
         "feature_versions": dict(info.feature_versions),
@@ -246,6 +248,7 @@ def _info_from_dict(run_dir: Path, group_dir: Path | None, data: dict[str, Any])
         patient=str(data.get("patient") or ""),
         plan_type=str(data.get("plan_type") or ""),
         patients=int(data.get("patients") or 0),
+        visits=tuple(str(v) for v in (data.get("visits") or ())),
         task=str(data.get("task") or ""),
         group_dir=group_dir,
         library_version=str(data.get("library_version") or ""),
@@ -325,6 +328,7 @@ def _read_run_from_disk(run_dir: Path, *, group_dir: Path | None = None) -> RunI
         patient=str(data.get("patient") or ""),
         plan_type=str(data.get("plan_type") or ""),
         patients=int(data.get("patients") or 0),
+        visits=tuple(str(v) for v in (data.get("visits") or ())),
         task=str(data.get("task") or "") or task,
         group_dir=group_dir,
         library_version=str(data.get("library_version") or ""),
@@ -473,6 +477,14 @@ def run_key(work_root: Path, run_dir: Path) -> str:
 # --- vyšetření: skupina běhů jednoho hodnocení ---------------------------------------
 
 
+def _visit_date(text: str) -> str:
+    """Datum vyšetření z ISO jako „22. 12. 2026“; co není datum, vrátí beze změny."""
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").strftime("%d. %m. %Y")
+    except ValueError:
+        return text
+
+
 @dataclass(slots=True)
 class RunGroup:
     """Běhy jednoho hodnocení z nahrávek: jedna karta v historii, úlohy uvnitř."""
@@ -486,6 +498,7 @@ class RunGroup:
     planned: list[tuple[str, str]] = field(default_factory=list)
     plan_type: str = ""  # series | multi: dávky hodnocení s víc vyšetřeními (karta plánu)
     patients: int = 0
+    visits: tuple[str, ...] = ()  # data vyšetření plánu jednoho pacienta (ISO)
 
     @property
     def kind(self) -> str:
@@ -534,7 +547,16 @@ class RunGroup:
     @property
     def display_name(self) -> str:
         if self.plan_type == "series":
-            return tr("{patient} · Vývoj v čase").format(patient=self.patient or "?")
+            # název podle obsahu (22. 12. 2026): průvodce jede přes mřížku i pro jedno
+            # vyšetření a „Vývoj v čase“ u něj mátlo; vývoj je pohled na Pacientech
+            patient = self.patient or "?"
+            if len(self.visits) == 1:
+                return tr("{patient} · hodnocení {date}").format(
+                    patient=patient, date=_visit_date(self.visits[0])
+                )
+            if len(self.visits) > 1:
+                return tr("{patient} · {n} vyšetření").format(patient=patient, n=len(self.visits))
+            return tr("{patient} · hodnocení").format(patient=patient)  # starší běh bez dat
         if self.plan_type == "multi":
             return tr("Hodnocení · {n} pacientů").format(n=self.patients or "?")
         return self.patient or tr("Hodnocení")
@@ -595,7 +617,10 @@ def group_runs(
         planned = list((plans or {}).get(key, []))
         plan_type = next((r.plan_type for r in members if r.plan_type), "")
         patients = max((r.patients for r in members), default=0)
-        entries.append(RunGroup(key, members, group_dir, patient, planned, plan_type, patients))
+        visits = next((r.visits for r in members if r.visits), ())
+        entries.append(
+            RunGroup(key, members, group_dir, patient, planned, plan_type, patients, visits)
+        )
     entries.sort(
         key=lambda e: (e.started or datetime.min, e.dir.name if e.dir else ""), reverse=True
     )

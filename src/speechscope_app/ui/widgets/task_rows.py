@@ -41,6 +41,16 @@ STATUS_WIDTH = 190
 STATUS_MIN = 100
 PROTOCOL_MIN = 240
 COUNT_WIDTH = 92
+STATUS_WIDE = 280  # sloupec „co je potřeba“ v podobě tabulky (Analýza)
+CAPTION_STYLE = f"color: {theme.MUTED}; font-size: 8pt; font-weight: 600; letter-spacing: 0.5px;"
+
+
+def caption(text: str) -> QLabel:
+    """Malý šedý popisek velkými písmeny (nad polem, v záhlaví tabulky úloh)."""
+    label = QLabel(text.upper())
+    label.setStyleSheet(CAPTION_STYLE)
+    return label
+
 
 # Úroveň stavu → barva tečky
 LEVEL_COLORS = {"ok": theme.OK, "warn": theme.WARN, "info": theme.ACCENT, "none": "#d1d5db"}
@@ -311,12 +321,16 @@ class TaskRowWidget(QFrame):
         folder: bool = False,
         task_choices: list[str] | None = None,
         removable: bool = False,
+        table: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.task = task
         self.setObjectName("taskrow")
         self.setProperty("state", "")
+        # řádek tabulky úloh (Analýza, 22. 12. 2026): bez rámečku, jen čára pod řádkem,
+        # sloupce pod záhlavím `TaskHeader`
+        self.setProperty("look", "table" if table else "")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(12)
@@ -371,15 +385,15 @@ class TaskRowWidget(QFrame):
 
         self.protocol = ProtocolCombo()
         self.protocol.setMinimumWidth(PROTOCOL_MIN)
-        layout.addWidget(self.protocol, 5)
+        layout.addWidget(self.protocol, 4 if table else 5)
 
         self.status = QLabel("")
         self.status.setObjectName("muted")
         # v užším okně stav ustoupí výběru protokolu (dřív „Fonace, zákla…“ při 1 100 px)
         self.status.setMinimumWidth(STATUS_MIN)
-        self.status.setMaximumWidth(STATUS_WIDTH)
+        self.status.setMaximumWidth(STATUS_WIDE if table else STATUS_WIDTH)
         self.status.setTextFormat(Qt.TextFormat.RichText)
-        layout.addWidget(self.status, 2)
+        layout.addWidget(self.status, 3 if table else 2)
         if folder:
             self.status.hide()  # v průvodcích stav říká už druhý řádek protokolu
 
@@ -399,6 +413,12 @@ class TaskRowWidget(QFrame):
             " font-weight: 700; padding: 0; background: transparent; }"
             f"QPushButton:hover {{ border-color: {theme.ACCENT}; color: {theme.ACCENT}; }}"
         )
+        if table:  # v tabulce obdélníkové tlačítko se slovy, kolečko ⓘ nikdo nepoznal
+            self.details.setText(tr("Co se počítá"))
+            self.details.setStyleSheet("")
+            self.details.setMinimumSize(0, 0)
+            self.details.setMaximumSize(16777215, 16777215)
+            self.details.setFixedWidth(details_width(self.details))
         self.details.clicked.connect(lambda: self.details_requested.emit())
         layout.addWidget(self.details)
 
@@ -459,6 +479,60 @@ class TaskRowWidget(QFrame):
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: ANN001, N802
         self.details_requested.emit()
         super().mouseDoubleClickEvent(event)
+
+
+def details_width(button: QPushButton) -> int:
+    """Šířka tlačítka Co se počítá (stejná v řádku i v záhlaví tabulky)."""
+    return button.fontMetrics().horizontalAdvance(tr("Co se počítá")) + 34
+
+
+class TaskHeader(QFrame):
+    """Záhlaví tabulky úloh: popisky sloupců nad řádky `TaskRowWidget(table=True)`.
+
+    Má stejné okraje, mezery, pevné šířky a poměry roztažení jako řádek, takže popisky
+    sedí nad sloupci i při změně šířky okna.
+    """
+
+    def __init__(self, *, switch: bool, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("taskhead")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 7, 12, 7)
+        layout.setSpacing(12)
+        probe = TaskRowWidget("", switch=switch, table=True)
+
+        def gap(width: int) -> QWidget:  # prázdné místo jako widget, ať má mezery jako řádek
+            box = QWidget()
+            box.setFixedWidth(width)
+            return box
+
+        def width_of(widget: QWidget) -> int:
+            return max(widget.minimumWidth(), widget.sizeHint().width())
+
+        if probe.switch is not None:
+            layout.addWidget(gap(width_of(probe.switch)))
+        self.task_label = caption(tr("úloha"))
+        self.task_label.setFixedWidth(width_of(probe.icon) + 12 + NAME_WIDTH)
+        layout.addWidget(self.task_label)
+        self.protocol_label = caption(tr("protokol"))
+        self.protocol_label.setMinimumWidth(PROTOCOL_MIN)
+        layout.addWidget(self.protocol_label, 4)
+        self.status_label = caption(tr("co je potřeba"))
+        self.status_label.setMinimumWidth(STATUS_MIN)
+        self.status_label.setMaximumWidth(STATUS_WIDE)
+        layout.addWidget(self.status_label, 3)
+        self.count_label = caption(tr("odhad"))
+        self.count_label.setFixedWidth(COUNT_WIDTH)
+        self.count_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.count_label)
+        layout.addWidget(gap(details_width(probe.details)))
+        probe.deleteLater()
+
+    def labels(self) -> list[str]:
+        return [
+            w.text().lower()
+            for w in (self.task_label, self.protocol_label, self.status_label, self.count_label)
+        ]
 
 
 # --- souhrnný pruh -----------------------------------------------------------------------

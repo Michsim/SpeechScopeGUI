@@ -23,13 +23,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -42,12 +43,16 @@ from .. import contract
 from ..backend import meta, tasks
 from ..backend.assessment_build import PersonRow, patient_from_scan, split_by_task
 from ..backend.assessments import Assessment, patient_key
+from ..backend.audio import format_duration
 from ..backend.manifest import key_for, read_manifest
 from ..backend.norm_build import default_protocol
 from ..backend.protocol import Protocol
 from ..i18n import tr
 from . import theme
-from .widgets.clean_table import card, set_text, style_table
+from .widgets.clean_table import card, fit_height, set_text, style_table
+from .widgets.elided_label import ElidedLabel
+from .widgets.page_head import HELP_MARK
+from .widgets.task_rows import caption
 
 CSV_FILTER = "CSV (*.csv)"
 PROTOCOL_ROW = 1  # řádek s výběrem protokolů nad vyšetřeními
@@ -138,35 +143,70 @@ class SeriesEditor(QWidget):
 
         person = QFrame()
         person.setObjectName("card")
-        person_layout = QHBoxLayout(person)
-        person_layout.setContentsMargins(14, 10, 14, 10)
-        person_layout.setSpacing(10)
-        person_layout.addWidget(QLabel(tr("Pacient")))
+        person_box = QVBoxLayout(person)
+        person_box.setContentsMargins(16, 12, 16, 14)
+        person_box.setSpacing(8)
+        person_title = QLabel(tr("Pacient"))
+        person_title.setObjectName("card_title")
+        person_box.addWidget(person_title)
+        person_layout = QHBoxLayout()
+        person_layout.setSpacing(14)
+        person_box.addLayout(person_layout)
+
+        def field(label: str, widget: QWidget) -> None:
+            column = QVBoxLayout()
+            column.setSpacing(4)
+            column.addStretch(1)  # popisek drží u pole, i když je karta vyšší (text normy)
+            column.addWidget(caption(label))
+            column.addWidget(widget)
+            person_layout.addLayout(column)
+
         self.subject = QComboBox()
         self.subject.setEditable(True)
         self.subject.setMinimumWidth(180)
         self.subject.lineEdit().setPlaceholderText(tr("ID pacienta"))
         self.subject.currentTextChanged.connect(lambda _t: self._subject_changed())
-        person_layout.addWidget(self.subject)
-        person_layout.addWidget(QLabel(tr("Pohlaví")))
+        field(tr("Označení"), self.subject)
         self.sex = QComboBox()
         for code, label in (("", "–"), (meta.FEMALE, tr("žena")), (meta.MALE, tr("muž"))):
             self.sex.addItem(label, code)
         self.sex.currentIndexChanged.connect(lambda _i: self._changed())
-        person_layout.addWidget(self.sex)
-        person_layout.addWidget(QLabel(tr("Rok narození")))
+        field(tr("Pohlaví"), self.sex)
         self.birth_year = QLineEdit()
         self.birth_year.setPlaceholderText(tr("rok"))
         self.birth_year.setMaximumWidth(80)
         self.birth_year.setToolTip(tr("Věk se u každého vyšetření dopočítá z roku narození."))
         self.birth_year.textChanged.connect(lambda _t: self._refill())
-        person_layout.addWidget(self.birth_year)
-        person_layout.addStretch(1)
+        self.birth_year.setMinimumHeight(self.sex.sizeHint().height())
+        field(tr("Rok narození"), self.birth_year)
         self.known = QLabel("")
         self.known.setObjectName("pill")
         theme.set_role(self.known, "neutral")
+        person_layout.addWidget(self.known, 0, Qt.AlignmentFlag.AlignBottom)
         self.known.hide()
-        person_layout.addWidget(self.known)
+        person_layout.addStretch(1)
+        # místo pro normu (průvodce sem přesune svůj výběr normy): volí se jednou jako pacient
+        self.norm_box = QWidget()
+        norm_row = QHBoxLayout(self.norm_box)
+        norm_row.setContentsMargins(0, 0, 0, 0)
+        norm_row.setSpacing(14)
+        rule = QFrame()
+        rule.setFixedWidth(1)
+        rule.setStyleSheet(f"background: {theme.BORDER};")
+        norm_row.addWidget(rule)
+        self.norm_slot = QVBoxLayout()
+        self.norm_slot.setSpacing(4)
+        self.norm_slot.addStretch(1)
+        self.norm_caption = caption(tr("Srovnávat s normou"))
+        self.norm_slot.addWidget(self.norm_caption)
+        norm_row.addLayout(self.norm_slot)
+        # co norma obsahuje, je jen pod ⓘ (text vedle výběru uživatel nechtěl, 22. 12. 2026)
+        self.norm_help = QLabel(HELP_MARK)
+        self.norm_help.setStyleSheet(f"color: {theme.MUTED}; font-size: 12pt;")
+        self.norm_help.setCursor(Qt.CursorShape.WhatsThisCursor)
+        norm_row.addWidget(self.norm_help, 0, Qt.AlignmentFlag.AlignBottom)
+        person_layout.addWidget(self.norm_box)
+        self.norm_box.hide()
         layout.addWidget(person)
         # existující pacient: kdo to je a co už má, velkým písmem pod výběrem
         self.patient_info = QLabel("")
@@ -192,7 +232,6 @@ class SeriesEditor(QWidget):
         self.head_extra.setSpacing(8)
         head.addLayout(self.head_extra)
         self.manifest_btn = QPushButton(tr("Načíst z manifestu…"))
-        self.manifest_btn.setFlat(True)
         self.manifest_btn.setToolTip(
             tr("CSV se sloupci path, visit a task (případně subject, age, sex) vyplní mřížku.")
         )
@@ -201,7 +240,11 @@ class SeriesEditor(QWidget):
         layout.addLayout(head)
 
         self.table = QTableWidget()
-        layout.addWidget(card(self.table), 1)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.table.viewport().installEventFilter(self)
+        self._natural: list[int] = []
+        layout.addWidget(card(self.table))
         self.protocol_warning = QLabel("")
         self.protocol_warning.setWordWrap(True)
         self.protocol_warning.setTextFormat(Qt.TextFormat.RichText)
@@ -229,6 +272,7 @@ class SeriesEditor(QWidget):
         self.note.setObjectName("muted")
         buttons.addWidget(self.note)
         layout.addLayout(buttons)
+        layout.addStretch(1)
         self.reload_patients()
         self.add_visit()
 
@@ -618,15 +662,18 @@ class SeriesEditor(QWidget):
                 combo.setToolTip(current.display_name)
             # šířka podle nejdelšího názvu (s šipkou), jinak se název ořízl
             widest = max(combo.fontMetrics().horizontalAdvance(p.display_name) for p in choices)
-            combo.setMinimumWidth(min(widest + 56, 280))
+            combo.setFixedWidth(min(widest + 56, 190))
             combo.currentIndexChanged.connect(
                 lambda _i, t=task, c=combo: self.set_protocol(t, str(c.currentData()))
             )
             self.protocol_combos[task] = combo
+            box.setMinimumWidth(combo.width() + 10)
             main = combo
         else:
             # jediná možnost (klinik, přibalený): jen název, neaktivní pole se špatně čte
-            label = QLabel(current.display_name if current is not None else "–")
+            # zkrácený název šířku sloupce neroztahuje (celý je v nápovědě)
+            label = ElidedLabel(current.display_name if current is not None else "–")
+            label.setMinimumWidth(60)
             label.setStyleSheet("font-weight: 600;")
             label.setToolTip(
                 tr("Protokol kontrol normy {norm}.").format(norm=self._norm_name)
@@ -660,10 +707,15 @@ class SeriesEditor(QWidget):
         else:
             sub_text = tr("výchozí") + lacks
         sub = QLabel(sub_text)
-        color = "#c2410c" if changed else "#1d4ed8" if in_norm else theme.MUTED
+        color = "#c2410c" if changed else theme.MUTED
         sub.setStyleSheet(f"color: {color}; font-size: 11px;")
         column.addWidget(main)
         column.addWidget(sub)
+        if isinstance(main, QLabel) and not changed:
+            # jen název: šedý řádek záhlaví, odkud protokol je, říká nápověda
+            main.setStyleSheet(f"color: {theme.MUTED};")
+            main.setToolTip(f"{main.text()} · {sub_text}. {main.toolTip()}".strip())
+            sub.hide()
         return box
 
     # --- výsledek ------------------------------------------------------------------
@@ -747,9 +799,40 @@ class SeriesEditor(QWidget):
 
     # --- kreslení ------------------------------------------------------------------
 
+    def _alive(self, index: int, widget: QWidget) -> bool:
+        """Pole v buňce ještě patří vyšetření `index`. Po přestavbě mřížky (odebrané vyšetření,
+        jiný pacient) žije staré pole do smazání z fronty událostí a ztráta zaměření z něj
+        ještě pošle `editingFinished`: padalo to na IndexError a mohlo přepsat jiný řádek."""
+        return index < len(self._visits) and not widget.isHidden()
+
     def _changed(self) -> None:
         if not self._building:
             self.changed.emit()
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: ANN001, N802
+        if obj is self.table.viewport() and event.type() == QEvent.Type.Resize:
+            self._fit_columns()
+        return super().eventFilter(obj, event)
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self._fit_columns)  # až po rozložení (tabulka zná novou šířku)
+
+    def showEvent(self, event) -> None:  # noqa: ANN001, N802
+        super().showEvent(event)
+        QTimer.singleShot(0, self._fit_columns)
+
+    def _fit_columns(self) -> None:
+        """Volné místo rozdělí mezi sloupce úloh, ať tabulka sahá přes celou kartu."""
+        table = self.table
+        if len(self._natural) != table.columnCount() or not self._tasks:
+            return
+        spare = table.width() - 2 - sum(self._natural)
+        extra = max(0, spare) // len(self._tasks)
+        header = table.horizontalHeader()
+        for c, width in enumerate(self._natural):
+            task_column = TASK_COL0 <= c < TASK_COL0 + len(self._tasks)
+            header.resizeSection(c, width + (extra if task_column else 0))
 
     def _refill(self) -> None:
         """Mřížka: šedé řádky z katalogu, pak nová vyšetření s poli a tlačítky složek."""
@@ -775,10 +858,13 @@ class SeriesEditor(QWidget):
         self.protocol_combos = {}
         for c in range(len(headers)):
             set_text(table, 0, c, tr("protokol") if c == 0 else "", muted=True)
-            table.item(0, c).setBackground(QColor("#f7f8fb"))
+            table.item(0, c).setBackground(QColor(theme.NEUTRAL_SOFT))
         for c, task in enumerate(self._tasks, start=TASK_COL0):
             table.setCellWidget(0, c, self._protocol_cell(task, task in changed))
-        table.setRowHeight(0, 66)
+        # řádek protokolů je pokračování záhlaví (22. 12. 2026): nízký, když je to jen název;
+        # vyšší s výběrem protokolu nebo s varováním „minule / norma: …“
+        tall = bool(self.protocol_combos) or bool(changed)
+        table.setRowHeight(0, 66 if tall else 32)
         for i, assessment in enumerate(old):
             r = PROTOCOL_ROW + i
             set_text(table, r, 0, _date_text(assessment.date), muted=True)
@@ -819,7 +905,7 @@ class SeriesEditor(QWidget):
             date.editingFinished.connect(
                 lambda i=i, w=date: (
                     self.set_date(i, w.text())
-                    if meta.normalize_visit(w.text()) != self._visits[i].date
+                    if self._alive(i, w) and meta.normalize_visit(w.text()) != self._visits[i].date
                     else None
                 )
             )
@@ -830,7 +916,9 @@ class SeriesEditor(QWidget):
             age.setMaximumWidth(70)
             age.editingFinished.connect(
                 lambda i=i, w=age: (
-                    self.set_age(i, w.text()) if w.text().strip() != self._visits[i].age else None
+                    self.set_age(i, w.text())
+                    if self._alive(i, w) and w.text().strip() != self._visits[i].age
+                    else None
                 )
             )
             table.setCellWidget(r, 1, age)
@@ -840,15 +928,19 @@ class SeriesEditor(QWidget):
             note.setCurrentText(visit.label)
             note.lineEdit().setCursorPosition(0)  # začátek textu, ne odrolovaný konec
             note.lineEdit().setPlaceholderText(tr("třeba před medikací"))
-            note.setMinimumWidth(170)
+            note.setMinimumWidth(140)
             note.lineEdit().editingFinished.connect(
                 lambda i=i, w=note: (
                     self.set_label(i, w.currentText())
-                    if w.currentText().strip() != self._visits[i].label
+                    if self._alive(i, w) and w.currentText().strip() != self._visits[i].label
                     else None
                 )
             )
-            note.activated.connect(lambda _x, i=i, w=note: self.set_label(i, w.currentText()))
+            note.activated.connect(
+                lambda _x, i=i, w=note: (
+                    self.set_label(i, w.currentText()) if self._alive(i, w) else None
+                )
+            )
             table.setCellWidget(r, NOTE_COL, note)
             for c, task in enumerate(self._tasks, start=TASK_COL0):
                 cell = visit.cells.get(task)
@@ -860,16 +952,16 @@ class SeriesEditor(QWidget):
                 # stejná šířka pro obě podoby: sloupec neposkakuje a text se neořízne
                 metrics = btn.fontMetrics()
                 btn.setMinimumWidth(
-                    max(metrics.horizontalAdvance(tr(t)) for t in ("Vybrat…", "Změnit…")) + 36
+                    max(metrics.horizontalAdvance(tr(t)) for t in ("Vybrat…", "Změnit…")) + 32
                 )
                 btn.clicked.connect(lambda _c=False, i=i, t=task: self._browse(i, t))
                 row.addWidget(btn)
                 n = len(cell.recordings) if cell else 0
-                count = QLabel(f"{n} ✓" if n else "–")
-                count.setMinimumWidth(count.fontMetrics().horizontalAdvance("99 ✓") + 4)
-                count.setStyleSheet(
-                    "color: #1d4ed8; font-weight: 600;" if n else f"color: {theme.MUTED};"
-                )
+                seconds = sum(d or 0 for d in cell.durations.values()) if cell else 0
+                text = f"{n} ✓" + (f" · {format_duration(seconds)}" if seconds else "")
+                count = QLabel(text if n else "–")
+                count.setMinimumWidth(count.fontMetrics().horizontalAdvance(count.text()) + 12)
+                count.setStyleSheet("font-weight: 600;" if n else f"color: {theme.MUTED};")
                 if cell is not None:
                     count.setToolTip(cell.source)
                 row.addWidget(count)
@@ -898,6 +990,14 @@ class SeriesEditor(QWidget):
             if widest + 16 > header.sectionSize(c):
                 header.resizeSection(c, widest + 16)
         header.setStretchLastSection(False)
+        self._natural = [header.sectionSize(c) for c in range(table.columnCount())]
+        # šířky dál řídí `_fit_columns` (s ResizeToContents záhlaví resizeSection ignoruje)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self._fit_columns()
+        # tabulka vysoká podle řádků, pod ní žádná prázdná plocha (posuvník má stránka)
+        fit_height(table)
+        if table.horizontalScrollBar().maximum() > 0:
+            table.setFixedHeight(table.height() + table.horizontalScrollBar().sizeHint().height())
         warning = self.protocol_warning_text()
         link = tr("vrátit jako minule")
         self.protocol_warning.setText(

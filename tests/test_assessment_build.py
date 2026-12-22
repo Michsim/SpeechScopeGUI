@@ -679,11 +679,12 @@ def test_series_wizard_runs_visits_of_one_patient(
     qtbot.waitUntil(lambda: not window.run_page.runner.running, timeout=10000)
     stored = [a for a in window.catalog.assessments() if a.subject == "P-017"]
     assert sorted(a.date for a in stored) == ["2026-10-14", "2026-12-03"]
-    # v historii jedna karta plánu pod Hodnocení, Otevřít v Hodnocení = Vývoj v čase
+    # v historii jedna karta plánu pod Hodnocení pojmenovaná podle obsahu (dvě vyšetření),
+    # Otevřít v Hodnocení = pacient na Vývoji v čase
     from speechscope_app.backend.history import group_runs, list_runs
 
     card = next(e for e in group_runs(list_runs(settings.work_root)) if isinstance(e, RunGroup))
-    assert card.plan_type == "series" and card.display_name == "P-017 · Vývoj v čase"
+    assert card.plan_type == "series" and card.display_name == "P-017 · 2 vyšetření"
     window.open_assessment(card.key)
     assert window.assessment_page.view() == "trend"
     patient = next(p for p in window._series_patients() if p.subject == "P-017")
@@ -791,3 +792,21 @@ def test_wizard_protocols_and_language_follow_norm(
     default = default_protocol("phonation", builtin_protocols())
     assert row.current_protocol().name == default.name and dialog.language.isEnabled()
     assert dialog.plan().norm == ""
+
+
+def test_stale_grid_field_does_not_crash(qtbot: QtBot) -> None:
+    """Pole odebraného vyšetření po ztrátě zaměření nic nedělá (dřív IndexError)."""
+    from PySide6.QtWidgets import QComboBox
+
+    from speechscope_app.ui.assessment_series import NOTE_COL, PROTOCOL_ROW, SeriesEditor
+
+    editor = SeriesEditor(["phonation"])
+    qtbot.addWidget(editor)
+    editor.add_visit("2026-12-22")
+    row = PROTOCOL_ROW + 1
+    note = editor.table.cellWidget(row, NOTE_COL)
+    assert isinstance(note, QComboBox)
+    editor.remove_visit(1)
+    note.setCurrentText("před medikací")
+    note.lineEdit().editingFinished.emit()  # staré pole, vyšetření už není
+    assert [v.label for v in editor.visits()] == [""]

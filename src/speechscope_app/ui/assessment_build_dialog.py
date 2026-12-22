@@ -26,6 +26,7 @@ nic neodvozuje (rozhodnuto 30. 10.); kdo manifest nemá, dostane
 from __future__ import annotations
 
 import datetime as dt
+import html
 from collections.abc import Callable
 from pathlib import Path
 
@@ -684,7 +685,10 @@ class AssessmentBuildWidget(QWidget):
         else:
             self.stack.setCurrentIndex(0)
         self._place_language(mode == SERIES)
-        self.norm_bar.setVisible(not choosing and self._has_norms())
+        self._place_norm(mode == SERIES)
+        has_norms = not choosing and self._has_norms()
+        self.norm_bar.setVisible(has_norms and mode != SERIES)
+        self.series.norm_box.setVisible(has_norms and mode == SERIES)
         if not choosing:
             self._preselect_norm()
         self.back_btn.setText(tr("Storno"))
@@ -692,6 +696,30 @@ class AssessmentBuildWidget(QWidget):
             self._fill_task_checks()
             self._update_person_marks()
         self._update_buttons()
+
+    def _place_norm(self, series: bool) -> None:
+        """Výběr normy je jeden: u mřížky vyšetření v kartě Pacient, jinak ve vlastním pruhu."""
+        placed = self.series.norm_slot.indexOf(self.norm_combo) >= 0
+        if placed == series:
+            return
+        # stěhuje se jen výběr; popis normy zůstává v pruhu, v kartě pacienta je pod ⓘ
+        row = self._norm_row
+        for layout in (row, self.series.norm_slot):
+            layout.removeWidget(self.norm_combo)
+        if series:
+            self.series.norm_slot.addWidget(self.norm_combo)
+        else:
+            row.insertWidget(1, self.norm_combo)
+        self._sync_norm_help()
+
+    def _sync_norm_help(self) -> None:
+        """Nápověda u ⓘ vedle výběru normy v kartě pacienta: co norma obsahuje."""
+        lines = [self.norm_info.text()]
+        if self.selected_norm() is not None:
+            lines.append(self.norm_pill.text())
+        text = "<br>".join(html.escape(line) for line in lines if line)
+        self.series.norm_help.setToolTip(f"<qt>{text}</qt>" if text else "")
+        self.series.norm_help.setVisible(bool(text))
 
     def _place_language(self, series: bool) -> None:
         """Výběr jazyka je jeden: u Vývoje v čase nad mřížkou, jinak u úloh."""
@@ -1621,8 +1649,10 @@ class AssessmentBuildWidget(QWidget):
         self.norm_info = QLabel("")
         self.norm_info.setObjectName("muted")
         row.addWidget(self.norm_info, 1)
-        self.norm_pill = Pill(tr("protokoly a jazyk podle normy"), "accent")
+        self.norm_pill = Pill(tr("protokoly a jazyk podle normy"), "neutral")
         row.addWidget(self.norm_pill)
+        self.norm_title = title
+        self._norm_row = row
         self.norm_bar = bar
         bar.hide()
         return bar
@@ -1739,6 +1769,7 @@ class AssessmentBuildWidget(QWidget):
                 else ""
             )
         self.norm_pill.setVisible(norm is not None)
+        self._sync_norm_help()
         self.norm_bar.setStyleSheet(
             self.norm_bar.styleSheet().replace(
                 theme.ACCENT if norm is None else "#9ca3af",

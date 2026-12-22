@@ -147,6 +147,7 @@ class Job:
     plan_group: bool = True
     plan_type: str = ""  # series | multi: hodnocení s víc vyšetřeními (karta plánu v historii)
     plan_patients: int = 0
+    plan_visits: tuple[str, ...] = ()  # data vyšetření plánu jednoho pacienta (název karty)
 
     def title(self) -> str:
         name = self.label or self.proto.display_name
@@ -314,6 +315,7 @@ class MainWindow(QMainWindow):
         self.home_page.cancel_requested.connect(lambda: self.run_page.confirm_cancel())
         self.home_page.queue_requested.connect(self._show_queue_overview)
         self.home_page.queue_remove_requested.connect(self.remove_queue_entry)
+        self.runs_page.queue_remove_requested.connect(self.remove_queue_entry)
         self.env_page.report_changed.connect(self.protocols_page.set_doctor)
         self.batch_page.set_stats_lookup(self.settings.seconds_per_file)
         self.batch_page.set_rate_lookup(self.settings.seconds_per_audio_minute)
@@ -608,10 +610,16 @@ class MainWindow(QMainWindow):
         if group.plan_type == "series" and group.patient:
             key = patient_key(group.patient)
             mine = [a for a in self.catalog.assessments() if patient_key(a.subject) == key]
+            if len(group.visits) == 1:  # jedno vyšetření: rovnou ono, ne Vývoj v čase
+                same_day = [a for a in mine if a.date == group.visits[0]]
+                if same_day:
+                    page.refresh(select=max(same_day, key=lambda a: a.created).id)
+                    return
             if mine:
                 latest = max(mine, key=lambda a: (a.date, a.created))
                 page.refresh(select=latest.id)
-                page.set_view("trend")
+                if len(mine) > 1:
+                    page.set_view("trend")
                 return
         page.refresh()
         page.show_overview()
@@ -1245,7 +1253,17 @@ class MainWindow(QMainWindow):
             plan_group=not getattr(plan, "multi", False),
             plan_type=self._plan_type(kind, plan),
             plan_patients=len(plan.subjects()) if kind == "assessment" and plan.multi else 0,
+            plan_visits=self._plan_visits(kind, plan),
         )
+
+    @staticmethod
+    def _plan_visits(kind: str, plan) -> tuple[str, ...]:  # noqa: ANN001
+        """Data vyšetření plánu jednoho pacienta (do `run.json`, karta ve Výsledcích)."""
+        if kind != "assessment" or not getattr(plan, "multi", False):
+            return ()
+        if len(plan.subjects()) != 1:
+            return ()
+        return tuple(sorted({p.visit for p in plan.people.values() if p.subject and p.visit}))
 
     @staticmethod
     def _plan_type(kind: str, plan) -> str:  # noqa: ANN001
@@ -1323,6 +1341,7 @@ class MainWindow(QMainWindow):
             "patient": getattr(self, "_running_subject", "") if assessment else "",
             "plan_type": plan_type,
             "patients": getattr(self, "_running_patients", 0) if plan_type == "multi" else 0,
+            "visits": list(getattr(self, "_running_visits", ())) if plan_type == "series" else [],
             # dávka vlastní úlohy: knihovna zná jen základní úlohu, historie a index vlastní
             "task": task if tasks.is_custom(task) else "",
             "library_version": self._library_version_text(),
@@ -2149,8 +2168,8 @@ class MainWindow(QMainWindow):
 
     def _show_queue(self) -> None:
         self.run_page.set_queue([job.title() for job in self._queue])
-        self.runs_page.set_queue([job.title() for job in self._queue])
         self._queue_rows = self._queue_entries()
+        self.runs_page.set_queue(self._queue_rows)  # stejné řádky jako na Domů
         self._show_progress(self._last_progress)
 
     def _launch_next(self) -> None:
@@ -2183,6 +2202,7 @@ class MainWindow(QMainWindow):
         self._running_group = job.plan_group
         self._running_plan_type = job.plan_type
         self._running_patients = job.plan_patients
+        self._running_visits = job.plan_visits
         dir_slug = slugify(job.label) if job.label.strip() else slug
         run_dir = unique_run_dir(self.settings.work_root, f"{stamp}_{dir_slug}{suffix}")
         run_dir.mkdir(parents=True, exist_ok=True)
