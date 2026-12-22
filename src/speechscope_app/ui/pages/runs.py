@@ -66,6 +66,7 @@ from ...backend.history import (
 from ...i18n import N_, Labels, tr
 from .. import theme
 from ..widgets.clean_table import card, cell, pill, style_table
+from ..widgets.inputs import JoinedButtons
 from ..widgets.menu import Menu
 from ..widgets.run_history import STATUS_ROLES, Entry, _format_seconds, entry_contains
 from .compare import ComparePage
@@ -295,7 +296,8 @@ class RunsPage(QWidget):
             btn.clicked.connect(lambda _c=False, k=kind: self.history.set_filter(k))
             self.filter_group.addButton(btn)
             self.filter_buttons[kind] = btn
-            bar.addWidget(btn)
+        self.filter_switch = JoinedButtons(list(self.filter_buttons.values()))
+        bar.addWidget(self.filter_switch)
         bar.addSpacing(12)
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("hledat běh"))
@@ -510,6 +512,7 @@ class RunsPage(QWidget):
             btn.setText(self.history.filter_buttons[kind].text())
             btn.setChecked(kind == self.history.filter())
             theme.set_role(btn, "primary" if kind == self.history.filter() else "")
+        self.filter_switch.refit()
 
     def refresh_list(self) -> None:
         """Tabulka z položek skryté historie; detail zmizelého běhu vrátí přehled."""

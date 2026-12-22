@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from ...i18n import tr
 from .. import theme
+from .inputs import JoinedButtons
 
 ALL, ABNORMAL, PENDING = "all", "abnormal", "pending"
 SORT_LAST, SORT_NAME, SORT_STATUS = "last", "name", "status"
@@ -165,7 +166,8 @@ class PatientOverview(QWidget):
             btn.clicked.connect(lambda _c=False, k=key: self.set_filter(k))
             self.filter_group.addButton(btn)
             self.filter_buttons[key] = btn
-            bar.addWidget(btn)
+        self.filter_switch = JoinedButtons(list(self.filter_buttons.values()))
+        bar.addWidget(self.filter_switch)
         sort_label = QLabel(tr("řadit:"))
         sort_label.setObjectName("muted")
         bar.addSpacing(6)

@@ -31,6 +31,7 @@ from ..backend.norms import ControlQuality, Excluded, Norm, control_quality
 from ..i18n import tr
 from . import theme
 from .widgets.clean_table import card, cell, fit_widget_column, pill, style_table
+from .widgets.inputs import JoinedButtons
 
 LEVEL_TEXT = {quality.BAD: "nepoužitelná", quality.WARN: "podezřelá", "": "v pořádku"}
 LEVEL_ROLES = {quality.BAD: "missing", quality.WARN: "warn", "": "ok"}
@@ -82,8 +83,9 @@ class NormQualityDialog(QDialog):
         for btn in (self.only_problems, self.all_rows):
             btn.setCheckable(True)
             group.addButton(btn)
-            bar.addWidget(btn)
             btn.clicked.connect(lambda: self._fill())
+        self.rows_switch = JoinedButtons([self.only_problems, self.all_rows])
+        bar.addWidget(self.rows_switch)
         self.only_problems.setChecked(True)
         self.task_filter = QComboBox()
         self.task_filter.addItem(tr("všechny úlohy"), "")
@@ -156,6 +158,7 @@ class NormQualityDialog(QDialog):
         problems = sum(1 for c in self._items if c.level)
         self.only_problems.setText(tr("jen problémové {n}").format(n=problems))
         self.all_rows.setText(tr("všechny {n}").format(n=len(self._items)))
+        self.rows_switch.refit()
         self._fill()
 
     def _visible(self) -> list[ControlQuality]:

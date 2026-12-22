@@ -796,7 +796,20 @@ class NormsPage(QWidget):
         self.discard_btn = QPushButton(tr("Zahodit…"))
         theme.set_role(self.discard_btn, "danger")
         self.discard_btn.clicked.connect(lambda: self._plan_action(self.discard_requested))
-        for btn in (self.resume_btn, self.build_btn, self.discard_btn):
+        # Zahodit… je v nabídce ⋯ (mazání není vidět rovnou, 21. 12. 2026); skryté tlačítko
+        # dál nese text („Zrušit přepočet…“) a stav, nabídka ho opíše při otevření
+        self.discard_btn.setParent(self)
+        self.discard_btn.hide()
+        self.plan_more_btn = QPushButton("⋯")
+        self.plan_more_btn.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0px; }")
+        self.plan_more_btn.setToolTip(tr("Další akce"))
+        self.plan_more_menu = Menu(self.plan_more_btn)
+        self.plan_discard_action = self.plan_more_menu.add(
+            tr("Zahodit…"), self.discard_btn.click, icon="delete", danger=True
+        )
+        self.plan_more_menu.aboutToShow.connect(self._sync_plan_menu)
+        self.plan_more_btn.setMenu(self.plan_more_menu)
+        for btn in (self.resume_btn, self.build_btn, self.plan_more_btn):
             self.plan_header.add_button(btn)
         self._add_nav(self.plan_header)
         layout.addWidget(self.plan_header)
@@ -816,6 +829,10 @@ class NormsPage(QWidget):
         layout.addWidget(self.plan_note)
         layout.addStretch(1)
         return box
+
+    def _sync_plan_menu(self) -> None:
+        self.plan_discard_action.setText(self.discard_btn.text())
+        self.plan_discard_action.setEnabled(self.discard_btn.isEnabled())
 
     def _update_recompute(self, norm: Norm | None) -> None:
         """Přepočítat… jen pro normu s uloženým plánem, jehož nahrávky ještě existují;

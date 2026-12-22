@@ -119,7 +119,7 @@ from ..widgets.dimension_tree import (
     band_dot,
 )
 from ..widgets.elided_label import ElidedLabel
-from ..widgets.inputs import Segmented
+from ..widgets.inputs import JoinedButtons, Segmented
 from ..widgets.menu import Menu
 from ..widgets.patient_overview import OverviewRow, PatientOverview
 from ..widgets.spider_chart import (
@@ -692,7 +692,8 @@ class AssessmentPage(QWidget):
             button.setCheckable(True)
             self.scale_group.addButton(button)
             button.clicked.connect(lambda _c=False, s=scale: self.set_scale(s))
-            view_layout.addWidget(button)
+        self.scale_switch = JoinedButtons([self.scale_sd_btn, self.scale_values_btn])
+        view_layout.addWidget(self.scale_switch)
         self.scale_sd_btn.setChecked(True)
         self.scale_note = QLabel(tr("potřebuje normu"))  # krátké, ať lišta neroste
         self.scale_note.setObjectName("muted")
@@ -1287,7 +1288,12 @@ class AssessmentPage(QWidget):
         layout = QVBoxLayout(box)
         layout.setContentsMargins(12, 0, 0, 0)
         layout.setSpacing(10)
-        self.plan_header = StatusHeader(subtitle_below=True)
+        self.plan_header = StatusHeader(flat=True)  # jako hlavička hotového pacienta
+        plan_back = QPushButton(tr("‹ Pacienti"))
+        plan_back.setFlat(True)
+        plan_back.setToolTip(tr("Zpět na přehled pacientů (Esc)"))
+        plan_back.clicked.connect(lambda: self.show_overview())
+        self.plan_header.top.insertWidget(0, plan_back)
         self.resume_btn = QPushButton(tr("Dopočítat zbývající"))
         theme.set_role(self.resume_btn, "primary")
         self.resume_btn.clicked.connect(lambda: self._plan_action(self.resume_requested))
@@ -1297,7 +1303,20 @@ class AssessmentPage(QWidget):
         self.discard_btn = QPushButton(tr("Zahodit…"))
         theme.set_role(self.discard_btn, "danger")
         self.discard_btn.clicked.connect(lambda: self._plan_action(self.discard_requested))
-        for btn in (self.resume_btn, self.build_btn, self.discard_btn):
+        # Zahodit… je v nabídce ⋯ (mazání není vidět rovnou, 21. 12. 2026); skryté tlačítko
+        # dál nese text („Zrušit přepočet…“) a stav, nabídka ho opíše při otevření
+        self.discard_btn.setParent(self)
+        self.discard_btn.hide()
+        self.plan_more_btn = QPushButton("⋯")
+        self.plan_more_btn.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0px; }")
+        self.plan_more_btn.setToolTip(tr("Další akce"))
+        self.plan_more_menu = Menu(self.plan_more_btn)
+        self.plan_discard_action = self.plan_more_menu.add(
+            tr("Zahodit…"), self.discard_btn.click, icon="delete", danger=True
+        )
+        self.plan_more_menu.aboutToShow.connect(self._sync_plan_menu)
+        self.plan_more_btn.setMenu(self.plan_more_menu)
+        for btn in (self.resume_btn, self.build_btn, self.plan_more_btn):
             self.plan_header.add_button(btn)
         layout.addWidget(self.plan_header)
         card = QFrame()
@@ -1324,6 +1343,10 @@ class AssessmentPage(QWidget):
         layout.addWidget(note)
         layout.addStretch(1)
         return box
+
+    def _sync_plan_menu(self) -> None:
+        self.plan_discard_action.setText(self.discard_btn.text())
+        self.plan_discard_action.setEnabled(self.discard_btn.isEnabled())
 
     def _plan_action(self, signal) -> None:  # noqa: ANN001
         plan = self.current_plan()

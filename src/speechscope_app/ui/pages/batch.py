@@ -48,6 +48,7 @@ from ..file_actions import file_menu, open_file
 from ..pages.run import format_seconds
 from ..protocol_detail import ProtocolDetailDialog
 from ..widgets.elided_label import ElidedLabel
+from ..widgets.inputs import JoinedButtons
 from ..widgets.menu import Menu
 from ..widgets.meta_table import COLUMN_PROP, GROUP_FOLDER, MetaRow, MetaTable
 from ..widgets.task_rows import SHARE_COLORS, SummaryBar, TaskRowWidget
@@ -449,8 +450,8 @@ class BatchPage(QWidget):
             btn.setCheckable(True)
             btn.clicked.connect(lambda _=False, m=mode: self.set_mode(m))
             self.mode_group.addButton(btn)
-            mode_layout.addWidget(btn)
             self.mode_buttons[mode] = btn
+        mode_layout.addWidget(JoinedButtons(list(self.mode_buttons.values())))
         self.mode_buttons["extract"].setChecked(True)
         self.mode_buttons["segments"].setToolTip(
             tr(

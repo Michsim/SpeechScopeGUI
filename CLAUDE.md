@@ -1185,7 +1185,7 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
 - Jazyk zprávy nezávisí na jazyce aplikace: `i18n.using(jazyk)` dočasně přepne `tr`, čísla
   a data formátuje `backend/report.py` podle něj (česky čárka a „14. 10. 2026“, jinak tečka a ISO).
   Důvody chybějících dimenzí z uloženého vyhodnocení zůstávají v jazyce aplikace.
-- Testy `tests/test_report.py`. Nezavedeno: zpráva pro víc pacientů najednou, logo, vývoj bez normy.
+- Testy `tests/test_report.py`. Nezavedeno: logo, vývoj bez normy. Zpráva pro víc pacientů najednou se dělat nebude (rozhodnuto 21. 12. 2026).
 
 ## Údaje nahrávek k hotovému běhu (1. 11. 2026, varianta A)
 - Výsledky › Hodnoty › **Údaje nahrávek…** (`ResultsPage.meta_btn`, `edit_metadata`; ne u běžícího běhu
@@ -1697,11 +1697,20 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   `tab`, vybrané `isChecked()`), norma vpravo v jejich řádku; záložku má nejnovějších `VISIT_TABS` = 4 vyšetření,
   starší jsou v nabídce „starší ▾“ (`older_btn`, `older_menu`), vybrané starší nahradí poslední záložku.
   Rozpracované hodnocení (`plan_header` na Pacientech) zůstalo kartou.
-  **Zbývá z návrhu** (mockup, artboard 2): nadpis karty vždy tučně uvnitř karty (Prostředí má nadpisy nad kartami,
-  Protokoly velkými písmeny), části knihovny v Prostředí jako jedna karta s řádky, filtry jako spojený přepínač
-  a přepnutí pohledu jako podtržené záložky (Výsledky, Pacienti, Hodnoty), mazání jen v nabídce ⋯ (Normy mají
-  plné červené Smazat…), modré tlačítko první ve skupině (Prostředí ho má poslední), jeden řádek s fakty pod
-  nadpisem stránky, jedny okraje karet (16 × 14, mezera 12, zaoblení 10) a seznam Dimenzí jako řádky.
-  Uživatel navíc chce zjednodušit obrazovky, které mu přijdou přeplácané; které to jsou, zatím neřekl.
+  **Prostředí** (21. 12. 2026 v noci, týž mockup, artboard 26; rozhodnuto: **nadpis oddílu je všude tučně uvnitř
+  karty**, artboard 27 s nadpisy nad kartami zamítnut): Složky, Části knihovny (ve Free „Co aplikace potřebuje“),
+  Modely, Akcelerace a Mezivýsledky mají nadpis uvnitř (`_heading`); části knihovny a akcelerace jsou jedna karta
+  s řádky (`StatusCard` je řádek s čarou nad sebou, ne kartička; `provider_cards`, `gpu_cards` beze změny);
+  **modré tlačítko na Prostředí není** (Zkontrolovat je bílé). **Snímky při změně vzhledu dělat v obou edicích**
+  (`edition.set_edition("free")` ve skriptu na snímky, po sobě vrátit „team“): uživatel se dívá hlavně na Free.
+  **Filtry jako spojený přepínač** (21. 12. 2026 v noci): `widgets/inputs.py` `JoinedButtons(tlačítka)` slepí
+  hotová přepínací tlačítka do jednoho přepínače jako `Segmented` (tlačítka, skupinu i napojení dál drží stránka,
+  po změně textů `refit()`): Pacienti všichni · mimo normu · počítá se (`filter_switch`), Výsledky Analýzy ·
+  Hodnocení · Normy, měřítko Vývoje (`scale_switch`), režim Analýzy, filtr vyšetření v průvodci Víc pacientů,
+  dialog Kontroly a kvalita. Skupiny měření v Hodnotách zůstávají drobné štítky. **Mazání jen v ⋯**: Zahodit…
+  u rozpracované normy i hodnocení je v nabídce `plan_more_btn` (`plan_discard_action`, skryté `discard_btn` nese
+  text a stav, `_sync_plan_menu`); červené Zrušit… u běžícího výpočtu zůstává. Rozpracované hodnocení má hlavičku
+  `StatusHeader(flat=True)` s návratem „‹ Pacienti“ jako hotový pacient.
+  **Rozhodnuto, že zůstává:** seznam Dimenzí, jak je; barevný pruh u karet skupin v Porovnání (zatím).
 - Změny GUI nejdřív navrhnout (text, mockup), pak psát; snímek před
   commitem. Návrhy jsou v `docs/navrh-gui-2.md`.

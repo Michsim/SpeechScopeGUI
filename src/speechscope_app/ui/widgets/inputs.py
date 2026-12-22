@@ -260,6 +260,47 @@ class ToggleSwitch(QAbstractButton):
         p.drawEllipse(QRectF(x, 2, 16, 16))
 
 
+class JoinedButtons(QWidget):
+    """Hotová přepínací tlačítka spojená do jednoho přepínače (21. 12. 2026, jednotný vzhled:
+    filtry všude jako „dimenzí řeči | úloh“). Tlačítka, skupinu i napojení si drží stránka,
+    tady se jen slepí: bez mezer, zaoblené jen krajní rohy. Po změně textů zavolat `refit()`
+    (vybrané je tučně a širší, než kolik tlačítko spočítá běžným řezem)."""
+
+    def __init__(self, buttons: list[QPushButton], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.buttons = list(buttons)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        last = len(self.buttons) - 1
+        for i, btn in enumerate(self.buttons):
+            left = "7px" if i == 0 else "0"
+            right = "7px" if i == last else "0"
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setStyleSheet(
+                "QPushButton { border-radius: 0;"
+                f" border-top-left-radius: {left}; border-bottom-left-radius: {left};"
+                f" border-top-right-radius: {right}; border-bottom-right-radius: {right};"
+                + (" margin-left: -1px; }" if i else " }")
+            )
+            layout.addWidget(btn)
+
+    def refit(self) -> None:
+        for btn in self.buttons:
+            btn.ensurePolished()
+            btn.setMinimumWidth(0)
+            font = QFont(btn.font())
+            font.setBold(True)
+            extra = QFontMetrics(font).horizontalAdvance(btn.text()) - QFontMetrics(
+                btn.font()
+            ).horizontalAdvance(btn.text())
+            btn.setMinimumWidth(btn.sizeHint().width() + max(0, extra) + 2)
+
+    def showEvent(self, event) -> None:  # noqa: ANN001, N802
+        super().showEvent(event)
+        self.refit()
+
+
 class Segmented(QWidget):
     """Přepínač mezi několika možnostmi (2–3), vybraná modře."""
 

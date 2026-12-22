@@ -80,14 +80,28 @@ class Card(QFrame):
         theme.set_role(self, role)
 
 
+def _heading(text: str) -> QLabel:
+    """Nadpis oddílu tučně uvnitř karty (21. 12. 2026: nadpisy už nejsou nad kartami)."""
+    label = QLabel(text)
+    label.setObjectName("card_title")
+    return label
+
+
 class StatusCard(Card):
-    """Karta jedné části: název, štítek stavu, doplňující řádek."""
+    """Jedna část: název, štítek stavu, doplňující řádek. Od 21. 12. 2026 je to řádek
+    uvnitř karty oddílu (bez vlastního rámečku, čára nad ním), ne samostatná kartička."""
 
     def __init__(self, title: str, parent: QWidget | None = None) -> None:
         super().__init__("neutral", parent)
+        self.setObjectName("partRow")
+        self.setStyleSheet(
+            f"#partRow {{ background: transparent; border: none; border-radius: 0;"
+            f" border-top: 1px solid {theme.BORDER}; }}"
+        )
+        self.body.setContentsMargins(0, 8, 0, 8)
         head = QHBoxLayout()
         head.setSpacing(8)
-        self.title = _label(title, "card_title")
+        self.title = _label(title)
         self.pill = _pill("—", "neutral")
         head.addWidget(self.title, 1)
         head.addWidget(self.pill, 0, Qt.AlignmentFlag.AlignTop)
@@ -195,15 +209,16 @@ class EnvironmentPage(QWidget):
         self.diagnostics_btn.clicked.connect(self.diagnostics_requested)
         row.addWidget(self.diagnostics_btn, 0, Qt.AlignmentFlag.AlignTop)
         self.check_btn = QPushButton(tr("Zkontrolovat"))
-        theme.set_role(self.check_btn, "primary")
+        # bez modrého tlačítka: na Prostředí žádná akce není hlavní (rozhodnuto 21. 12. 2026)
         self.check_btn.clicked.connect(self.refresh)
         row.addWidget(self.check_btn, 0, Qt.AlignmentFlag.AlignTop)
         self.status_card.body.addLayout(row)
         layout.addWidget(self.status_card)
 
         # složky
-        layout.addWidget(_label(tr("Složky"), "section"))
         self.folders_card = Card("neutral")
+        self.folders_card.body.setSpacing(8)
+        self.folders_card.body.addWidget(_heading(tr("Složky")))
         folders = QGridLayout()
         folders.setHorizontalSpacing(12)
         folders.setVerticalSpacing(6)
@@ -224,10 +239,10 @@ class EnvironmentPage(QWidget):
             tr("Kam se ukládají tabulky výsledků a mezivýsledky, do složky na každý běh.")
         )
         self.work_btn.clicked.connect(self.work_root_requested)
-        folders.addWidget(_label(tr("Modely"), "card_title"), 0, 0)
+        folders.addWidget(_label(tr("Modely")), 0, 0)
         folders.addWidget(self.models_path, 0, 1)
         folders.addWidget(self.models_btn, 0, 2)
-        folders.addWidget(_label(tr("Výsledky"), "card_title"), 1, 0)
+        folders.addWidget(_label(tr("Výsledky")), 1, 0)
         folders.addWidget(self.work_path, 1, 1)
         folders.addWidget(self.work_btn, 1, 2)
         # data aplikace (1. 11. 2026): pacienti, hodnocení, normy, protokoly; odinstalace je
@@ -252,18 +267,19 @@ class EnvironmentPage(QWidget):
         )
         self.clear_patients_btn.clicked.connect(lambda: self.clear_patients_requested.emit())
         data_buttons.addWidget(self.clear_patients_btn)
-        folders.addWidget(_label(tr("Data aplikace"), "card_title"), 2, 0)
+        folders.addWidget(_label(tr("Data aplikace")), 2, 0)
         folders.addWidget(self.data_path, 2, 1)
         folders.addLayout(data_buttons, 2, 2)
         self.folders_card.body.addLayout(folders)
         layout.addWidget(self.folders_card)
 
         # části knihovny
-        layout.addWidget(_label(tr("Části knihovny"), "section"))
-        self.providers = QWidget()
-        grid = QGridLayout(self.providers)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(12)
+        self.providers = Card("neutral")
+        self.providers.body.setSpacing(0)
+        self.providers.body.setContentsMargins(16, 12, 16, 4)
+        self.providers_label = _heading(tr("Části knihovny"))
+        self.providers.body.addWidget(self.providers_label)
+        self.providers.body.addSpacing(8)
         self.provider_cards: dict[str, StatusCard] = {}
         # jen providery s modelem; výpočetní (analýza fonace) doctor nehlásí
         with_models = [
@@ -271,15 +287,14 @@ class EnvironmentPage(QWidget):
             for name, title in contract.PROVIDER_LABELS.items()
             if name not in contract.MODELLESS_PROVIDERS
         ]
-        for i, (name, title) in enumerate(with_models):
+        for name, title in with_models:
             card = StatusCard(title)
             self.provider_cards[name] = card
-            grid.addWidget(card, i // 2, i % 2)
+            self.providers.body.addWidget(card)
         layout.addWidget(self.providers)
 
         # modely
-        self.models_label = _label(tr("Modely"), "section")
-        layout.addWidget(self.models_label)
+        self.models_label = _heading(tr("Modely"))
         self.models = QTableWidget()
         style_table(self.models, ["", tr("model"), tr("k čemu slouží"), tr("cesta")])
         self.models.horizontalHeader().setStretchLastSection(False)
@@ -291,15 +306,17 @@ class EnvironmentPage(QWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self.models.setColumnWidth(0, 32)
         self.models_card = table_card(self.models)
+        self.models_label.setContentsMargins(16, 12, 16, 8)
+        self.models_card.layout().insertWidget(0, self.models_label)
         layout.addWidget(self.models_card)
 
         # akcelerace
-        self.gpu_label = _label(tr("Akcelerace"), "section")
-        layout.addWidget(self.gpu_label)
-        self.gpu = QWidget()
-        gpu_row = QHBoxLayout(self.gpu)
-        gpu_row.setContentsMargins(0, 0, 0, 0)
-        gpu_row.setSpacing(12)
+        self.gpu_label = _heading(tr("Akcelerace"))
+        self.gpu = Card("neutral")
+        self.gpu.body.setSpacing(0)
+        self.gpu.body.setContentsMargins(16, 12, 16, 4)
+        self.gpu.body.addWidget(self.gpu_label)
+        self.gpu.body.addSpacing(8)
         self.gpu_cards: dict[str, StatusCard] = {}
         for key, title in (
             ("whisper", tr("Přepis (CTranslate2)")),
@@ -308,21 +325,22 @@ class EnvironmentPage(QWidget):
         ):
             card = StatusCard(title)
             self.gpu_cards[key] = card
-            gpu_row.addWidget(card, 1)
+            self.gpu.body.addWidget(card)
         layout.addWidget(self.gpu)
         if clinical.enabled():  # Free: názvy modelů, cesty a knihovny pro GPU klinik nepotřebuje
-            for widget in (self.models_label, self.models_card, self.gpu_label, self.gpu):
+            for widget in (self.models_card, self.gpu):
                 widget.hide()
 
         # mezivýsledky knihovny (work)
-        layout.addWidget(_label(tr("Mezivýsledky"), "section"))
         self._work_dir: Path | None = None
         self.cache_card = Card("neutral")
+        self.cache_card.body.setSpacing(8)
+        self.cache_card.body.addWidget(_heading(tr("Mezivýsledky")))
         cache_row = QHBoxLayout()
         cache_row.setSpacing(16)
         cache_text = QVBoxLayout()
         cache_text.setSpacing(2)
-        self.cache_title = _label(tr("Složka work"), "card_title")
+        self.cache_title = _label(tr("Složka work"))
         self.cache_detail = _label("", "muted")
         self.cache_detail.setWordWrap(True)
         cache_text.addWidget(self.cache_title)

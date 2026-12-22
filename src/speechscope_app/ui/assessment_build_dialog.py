@@ -82,7 +82,7 @@ from . import theme
 from .assessment_series import EXISTING, NEW, SeriesEditor, SeriesPatient
 from .new_norm_dialog import SEX_CHOICES, TaskRow, _scrolled, format_duration
 from .widgets.clean_table import card, set_text, style_table
-from .widgets.inputs import Segmented
+from .widgets.inputs import JoinedButtons, Segmented
 from .widgets.status_header import Pill
 from .widgets.task_rows import SummaryBar
 
@@ -529,8 +529,9 @@ class AssessmentBuildWidget(QWidget):
             btn.setCheckable(True)
             btn.clicked.connect(lambda _c=False, k=key: self.set_visit_filter(k))
             self.filter_group.addButton(btn)
-            head.addWidget(btn)
             self.filter_buttons[key] = btn
+        self.filter_switch = JoinedButtons(list(self.filter_buttons.values()))
+        head.addWidget(self.filter_switch)
         self.filter_buttons["all"].setChecked(True)
         self.filter_buttons["missing"].setToolTip(
             tr("Vyšetření bez věku nebo pohlaví; po doplnění v seznamu zůstanou s fajfkou.")
@@ -1012,6 +1013,7 @@ class AssessmentBuildWidget(QWidget):
         self.filter_buttons["incomplete"].setText(
             tr("neúplná sada úloh {n}").format(n=len(incomplete))
         )
+        self.filter_switch.refit()
         if self._visit_filter == "missing" and self._frozen_visits is not None:
             shown = [k for k in visits if k in self._frozen_visits]
         elif self._visit_filter == "incomplete":
