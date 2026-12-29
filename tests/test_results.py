@@ -214,3 +214,31 @@ def test_column_widths_sample_rows_even_when_hidden(qtbot: QtBot) -> None:
     longest = view.sizeHintForIndex(model.index(n - 1, 0)).width()
     assert view.columnWidth(0) >= longest
     assert model.value("a", 0) == 1.5 and model.value("neni", 0) is None
+
+
+def test_frozen_part_never_scrolls_sideways(qtbot: QtBot) -> None:
+    """Klik na poslední zmrazený sloupec neposune zmrazenou část do strany (šedé místo)."""
+    from PySide6.QtGui import QStandardItem, QStandardItemModel
+
+    from speechscope_app.ui.widgets.frozen_table import FrozenTableView
+
+    model = QStandardItemModel(40, 30)
+    for r in range(40):
+        for c in range(30):
+            model.setItem(r, c, QStandardItem(f"hodnota {r}.{c}"))
+    view = FrozenTableView()
+    qtbot.addWidget(view)
+    view.set_frozen_count(3)
+    view.setModel(model)
+    view.resize(700, 400)
+    view.show()
+    view.resizeColumnsToContents()
+    bar = view.frozen.horizontalScrollBar()
+    for column in range(3):
+        view.frozen.scrollTo(model.index(5, column))
+        assert bar.value() == 0
+    view.setCurrentIndex(model.index(6, 2))
+    assert bar.value() == 0
+    bar.setValue(bar.maximum())  # kolečko do strany nad zmrazenou částí
+    assert bar.value() == 0
+    assert view.frozen.columnViewportPosition(0) == 0  # název nahrávky zůstal vlevo

@@ -14,11 +14,34 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QWidge
 SAMPLE_ROWS = 25  # kolik řádků se měří při hledání šířky sloupce
 
 
+class _FrozenPart(QTableView):
+    """Zmrazená část: jede jen svisle.
+
+    Její viewport je o rámeček užší než součet zmrazených sloupců, takže Qt měl
+    kam posunout: klik nebo šipka na poslední zmrazený sloupec (`scrollTo`) ji
+    posunul o sloupec do strany, název nahrávky zmizel a vpravo zůstalo šedé
+    místo (29. 12. 2026). Vodorovný posun se proto vrací na nulu, ať ho vyvolá
+    cokoli (i kolečko do strany).
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.horizontalScrollBar().valueChanged.connect(self._pin)
+
+    def _pin(self, value: int) -> None:
+        if value:
+            self.horizontalScrollBar().setValue(0)
+
+    def scrollTo(self, index: QModelIndex, hint=QAbstractItemView.ScrollHint.EnsureVisible) -> None:  # noqa: ANN001, N802
+        super().scrollTo(index, hint)
+        self._pin(self.horizontalScrollBar().value())
+
+
 class FrozenTableView(QTableView):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._frozen_count = 1
-        self.frozen = QTableView(self)
+        self.frozen = _FrozenPart(self)
         self.frozen.setObjectName("frozen")
         self.frozen.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.frozen.verticalHeader().hide()
