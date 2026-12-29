@@ -339,14 +339,23 @@ def test_recompute_assessment_reruns_and_replaces(
     new_runs = {r.run for r in second.recordings}
     assert new_runs and new_runs.isdisjoint(old_runs)
     assert page.current_visit() is not None and page.current_visit().count("phonation") == 1
-    # staré běhy zůstaly, ale už nepatří ke kartě hodnocení
+    # staré běhy zůstaly pod Hodnocením jako jedna šedá karta „nahrazeno přepočtem“,
+    # mezi analýzy nespadnou a ke kartě nových běhů nepatří
     history.refresh()
-    assert history.filter_buttons["assessment"].text() == "Hodnocení (1)"
-    assert history.filter_buttons["analysis"].text() == "Analýzy (1)"
+    assert history.filter_buttons["assessment"].text() == "Hodnocení (2)"
+    assert history.filter_buttons["analysis"].text() == "Analýzy"  # nic nepřibylo
     retired = [r for r in history.all_runs() if not r.assessment]
     assert len(retired) == 1 and retired[0].status == "ok"
+    assert retired[0].former_assessment == first.id and retired[0].kind == "assessment"
     assert read_run(retired[0].dir, group_dir=retired[0].group_dir) is not None
     assert "Hodnocení P1" in retired[0].display_name
+    groups = [e for e in history.all_entries() if isinstance(e, RunGroup)]
+    old = next(g for g in groups if g.retired)
+    new = next(g for g in groups if not g.retired)
+    assert old.runs == retired and old.status == "retired" and old.status_label == "nahrazeno"
+    assert old.key != new.key and old.assessment_id == new.key == first.id
+    assert old.display_name.startswith("P1 · nahrazeno přepočtem ")
+    assert not new.display_name.endswith("přepočtem")
 
     # důvody, proč přepočítat nejde: chybějící protokol, nahrávka mimo disk
     run_dir = page.current_visit().recordings[0].run.dir
@@ -685,6 +694,9 @@ def test_series_wizard_runs_visits_of_one_patient(
 
     card = next(e for e in group_runs(list_runs(settings.work_root)) if isinstance(e, RunGroup))
     assert card.plan_type == "series" and card.display_name == "P-017 · 2 vyšetření"
+    # běhy dvou vyšetření patří dvěma hodnocením: složky zůstávají ploché
+    assert window._merge_finished_groups() == 0
+    assert not any(read_group(p) for p in settings.work_root.iterdir() if p.is_dir())
     window.open_assessment(card.key)
     assert window.assessment_page.view() == "trend"
     patient = next(p for p in window._series_patients() if p.subject == "P-017")
@@ -747,6 +759,51 @@ def test_series_wizard_runs_visits_of_one_patient(
     assert again.widget._task_plans()[0].proto().name == "Fonace, vlastní"
     s2.revert_protocols()
     assert s2.changed_tasks() == [] and s2.protocol_for("phonation").name == used
+
+
+def test_single_visit_from_grid_merges_run_folders(
+    qtbot: QtBot, settings: AppSettings, tmp_path: Path
+) -> None:
+    """Jedno vyšetření z mřížky průvodce: běhy úloh jdou do jedné složky vyšetření."""
+    fon = make_folder(tmp_path / "fonace", {"": ["a1.wav"]})
+    ddk = make_folder(tmp_path / "ddk", {"": ["p1.wav"]})
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    dialog = window.make_assessment_build_dialog()
+    qtbot.addWidget(dialog)
+    dialog.mode_cards["new"].click()
+    series = dialog.series
+    series.subject.setCurrentText("P-020")
+    series.sex.setCurrentIndex(series.sex.findData("f"))
+    series.birth_year.setText("1960")
+    series.set_folder(0, "phonation", fon)
+    series.set_folder(0, "ddk", ddk)
+    series.set_date(0, "14. 10. 2026")
+    plan = dialog.plan()
+    assert plan.multi and plan.visits() == 1
+    assert window.start_plan("assessment", plan) == 2
+    qtbot.waitUntil(lambda: not plan.path.exists(), timeout=40000)
+    qtbot.waitUntil(lambda: not window.run_page.runner.running, timeout=10000)
+    stored = [a for a in window.catalog.assessments() if a.subject == "P-020"]
+    assert len(stored) == 1 and stored[0].id != plan.id
+    # jedna složka vyšetření s úlohami uvnitř, žádné ploché běhy vedle
+    folders = [p for p in settings.work_root.iterdir() if p.is_dir() and read_group(p)]
+    assert len(folders) == 1 and folders[0].name.endswith("_hodnoceni-p-020")
+    assert sorted(p.name for p in folders[0].iterdir() if p.is_dir()) == ["ddk", "fonace"]
+    from speechscope_app.backend.history import group_runs, list_runs
+
+    runs = list_runs(settings.work_root)
+    assert len(runs) == 2 and all(r.group_dir == folders[0] for r in runs)
+    card = next(e for e in group_runs(runs) if isinstance(e, RunGroup))
+    assert card.dir == folders[0] and card.plan_type == "series"
+    assert card.display_name == "P-020 · hodnocení 14. 10. 2026"
+    # odkazy hodnocení ukazují do složky vyšetření a vyšetření se z nich složí
+    assert {ref.run for ref in stored[0].recordings} == {r.key for r in runs}
+    page = window.assessment_page
+    page.refresh(select=stored[0].id)
+    visit = page.current_visit()
+    assert visit is not None and visit.count("phonation") == 1 and visit.count("ddk") == 1
+    assert window._merge_finished_groups() == 0  # podruhé už není co slučovat
 
 
 def test_wizard_protocols_and_language_follow_norm(

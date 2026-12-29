@@ -30,6 +30,7 @@ from .spider_chart import BAND_COLORS
 
 TILE_MIN = 150  # pod touto šířkou dlaždice jdou dlaždice po dvou místo po čtyřech
 TILE_HEIGHT = 104
+NOTE_HEIGHT = 20  # řádek „1 položka hraniční“ pod osou
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,9 @@ class TileInfo:
     spark_bands: tuple[str, ...] = ()
     change: str = ""
     change_side: int = 0  # 1 horší (červeně), -1 lepší (zeleně), 0 šedě
+    # položka v horším pásmu než dimenze sama („1 položka hraniční“), barvou toho pásma
+    note: str = ""
+    note_band: str = ""
 
 
 class TileSpark(QWidget):
@@ -97,12 +101,17 @@ class TileSpark(QWidget):
 class DimensionTile(QPushButton):
     """Jedna dimenze: název, skóre a pásmo, osa odchylky. Zaškrtnutá = vybraná."""
 
-    def __init__(self, info: TileInfo, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, info: TileInfo, parent: QWidget | None = None, note_row: bool = False
+    ) -> None:
         super().__init__(parent)
         self.info = info
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedHeight(TILE_HEIGHT + (48 if info.spark else 0))
+        # `note_row`: některá dlaždice řady má poznámku, všechny jsou pak stejně vysoké
+        self.setFixedHeight(
+            TILE_HEIGHT + (48 if info.spark else 0) + (NOTE_HEIGHT if note_row else 0)
+        )
         self.setToolTip(info.tooltip)
         self.setAccessibleName(f"{info.name} {info.score_text} {info.word}".strip())
         self.setStyleSheet(
@@ -154,6 +163,16 @@ class DimensionTile(QPushButton):
         else:
             self.axis = None
             layout.addWidget(self.word)
+        self.note: ElidedLabel | None = None
+        if info.note:
+            self.note = ElidedLabel("● " + info.note)
+            self.note.setStyleSheet(
+                f"color: {BAND_STRONG.get(info.note_band, theme.MUTED)}; font-weight: 600;"
+                " background: transparent;"
+            )
+            layout.addWidget(self.note)
+        if note_row:
+            layout.addStretch(1)
         for child in self.findChildren(QWidget):  # klik patří dlaždici, ne popiskům
             child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
@@ -181,8 +200,9 @@ class DimensionTiles(QWidget):
             tile.setParent(None)
             tile.deleteLater()
         self.tiles = []
+        note_row = any(info.note for info in infos)
         for info in infos:
-            tile = DimensionTile(info, self)
+            tile = DimensionTile(info, self, note_row=note_row)
             tile.clicked.connect(lambda _checked=False, key=info.key: self.selected.emit(key))
             self._group.addButton(tile)
             self.tiles.append(tile)

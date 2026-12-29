@@ -77,6 +77,7 @@ STATUS_LABELS = {
     "running": N_("běží"),
     "interrupted": N_("přerušeno"),
     "unknown": N_("bez záznamu"),
+    "retired": N_("nahrazeno"),  # jen skupina běhů, které nahradil přepočet hodnocení
 }
 
 
@@ -102,6 +103,10 @@ class RunInfo:
     plan_type: str = ""
     patients: int = 0  # kolik pacientů dávka víc pacientů nese
     visits: tuple[str, ...] = ()  # data vyšetření plánu jednoho pacienta (ISO), pro název karty
+    # běh, který nahradil přepočet hodnocení (`retire_assessment_runs`): id hodnocení,
+    # ke kterému patřil, a den přepočtu (ISO; starší záznam ho nemá)
+    former_assessment: str = ""
+    retired_on: str = ""
     task: str = ""  # úloha z protocol.yaml; u dávky vlastní úlohy její klíč z run.json
     group_dir: Path | None = None  # složka vyšetření, když je běh v ní vnořený
     library_version: str = ""  # verze knihovny, která běh počítala (z run.json)
@@ -121,7 +126,7 @@ class RunInfo:
         """Skupina v historii: analýza, hodnocení, nebo norma."""
         if self.norm:
             return KIND_NORM
-        if self.assessment:
+        if self.assessment or self.former_assessment:
             return KIND_ASSESSMENT
         return KIND_ANALYSIS
 
@@ -217,6 +222,8 @@ def _info_to_dict(info: RunInfo) -> dict[str, Any]:
         "plan_type": info.plan_type,
         "patients": info.patients,
         "visits": list(info.visits),
+        "former_assessment": info.former_assessment,
+        "retired_on": info.retired_on,
         "task": info.task,
         "library_version": info.library_version,
         "feature_versions": dict(info.feature_versions),
@@ -249,6 +256,8 @@ def _info_from_dict(run_dir: Path, group_dir: Path | None, data: dict[str, Any])
         plan_type=str(data.get("plan_type") or ""),
         patients=int(data.get("patients") or 0),
         visits=tuple(str(v) for v in (data.get("visits") or ())),
+        former_assessment=str(data.get("former_assessment") or ""),
+        retired_on=str(data.get("retired_on") or ""),
         task=str(data.get("task") or ""),
         group_dir=group_dir,
         library_version=str(data.get("library_version") or ""),
@@ -265,7 +274,12 @@ def read_run(run_dir: Path, *, group_dir: Path | None = None) -> RunInfo | None:
         return _read_run_from_disk(run_dir, group_dir=group_dir)
     signature = _run_signature(run_dir)
     cached = _catalog.load_run_info(run_dir)
-    if cached is not None and cached[0] == signature and cached[1].get("status") != "running":
+    if (
+        cached is not None
+        and cached[0] == signature
+        and cached[1].get("status") != "running"
+        and "former_assessment" in cached[1]  # záznam z doby před tímto polem se přečte znovu
+    ):
         if group_dir is None and read_group(run_dir.parent) is not None:
             group_dir = run_dir.parent
         return _info_from_dict(run_dir, group_dir, cached[1])
@@ -329,6 +343,8 @@ def _read_run_from_disk(run_dir: Path, *, group_dir: Path | None = None) -> RunI
         plan_type=str(data.get("plan_type") or ""),
         patients=int(data.get("patients") or 0),
         visits=tuple(str(v) for v in (data.get("visits") or ())),
+        former_assessment=str(data.get("former_assessment") or ""),
+        retired_on=str(data.get("retired_on") or ""),
         task=str(data.get("task") or "") or task,
         group_dir=group_dir,
         library_version=str(data.get("library_version") or ""),
@@ -499,10 +515,23 @@ class RunGroup:
     plan_type: str = ""  # series | multi: dávky hodnocení s víc vyšetřeními (karta plánu)
     patients: int = 0
     visits: tuple[str, ...] = ()  # data vyšetření plánu jednoho pacienta (ISO)
+    # běhy, které nahradil přepočet hodnocení: id toho hodnocení (`key` je pak jiný,
+    # aby se karta nepletla s kartou nových běhů) a den přepočtu (ISO, i prázdný)
+    former: str = ""
+    retired_on: str = ""
 
     @property
     def kind(self) -> str:
         return KIND_ASSESSMENT
+
+    @property
+    def retired(self) -> bool:
+        return bool(self.former)
+
+    @property
+    def assessment_id(self) -> str:
+        """Id hodnocení, ke kterému karta patří nebo před přepočtem patřila."""
+        return self.former or self.key
 
     @property
     def in_progress(self) -> bool:
@@ -528,6 +557,8 @@ class RunGroup:
 
         Dokud plán hodnocení existuje a některá úloha čeká nebo běží, je to
         „běží“, i když právě žádná dávka nepíše (další je ve frontě)."""
+        if self.retired:
+            return "retired"
         statuses = {r.status for r in self.runs}
         if "running" in statuses:
             return "running"
@@ -546,6 +577,13 @@ class RunGroup:
 
     @property
     def display_name(self) -> str:
+        if self.retired:
+            patient = self.patient or tr("Hodnocení")
+            if self.retired_on:
+                return tr("{patient} · nahrazeno přepočtem {date}").format(
+                    patient=patient, date=_visit_date(self.retired_on)
+                )
+            return tr("{patient} · nahrazeno přepočtem").format(patient=patient)
         if self.plan_type == "series":
             # název podle obsahu (22. 12. 2026): průvodce jede přes mřížku i pro jedno
             # vyšetření a „Vývoj v čase“ u něj mátlo; vývoj je pohled na Pacientech
@@ -602,14 +640,30 @@ def group_runs(
     """Běhy hodnocení složí podle `assessment` do skupin, ostatní nechá; nejnovější první.
 
     `plans` jsou rozpracovaná hodnocení (id → úlohy se stavem): skupina pak ví
-    i o úlohách, které ještě běh nemají, a hlásí „počítá se“ místo „hotovo“."""
+    i o úlohách, které ještě běh nemají, a hlásí „počítá se“ místo „hotovo“.
+    Běhy nahrazené přepočtem (`former_assessment`) jsou vlastní skupina
+    (`RunGroup.retired`), jedna za každý přepočet."""
     groups: dict[str, list[RunInfo]] = {}
+    retired: dict[tuple[str, str, str], list[RunInfo]] = {}
     entries: list[RunInfo | RunGroup] = []
     for run in runs:
         if run.assessment:
             groups.setdefault(run.assessment, []).append(run)
+        elif run.former_assessment:
+            where = run.group_dir.name if run.group_dir else ""
+            retired.setdefault((run.former_assessment, where, run.retired_on), []).append(run)
         else:
             entries.append(run)
+    for (former, where, day), members in retired.items():
+        members.sort(key=lambda r: (tasks.task_order(r.task), r.started or datetime.min))
+        group_dir = members[0].group_dir if all(r.group_dir for r in members) else None
+        patient = next((r.patient for r in members if r.patient), "")
+        if not day:
+            # starší záznam bez dne přepočtu: den, kdy začaly běhy, které je nahradily
+            starts = [r.started for r in groups.get(former, []) if r.started]
+            day = min(starts).strftime("%Y-%m-%d") if starts else ""
+        key = "~".join(part for part in (former, where, day) if part) + "~"
+        entries.append(RunGroup(key, members, group_dir, patient, former=former, retired_on=day))
     for key, members in groups.items():
         members.sort(key=lambda r: (tasks.task_order(r.task), r.started or datetime.min))
         group_dir = members[0].group_dir if all(r.group_dir for r in members) else None
@@ -631,9 +685,11 @@ def retire_assessment_runs(work_root: Path, assessment_id: str) -> int:
     """Před přepočtem hodnocení: dosavadní běhy přestanou patřit k jeho kartě.
 
     `assessment` v run.json se vyprázdní (karta vyšetření v historii patří novým
-    dávkám), `former_assessment` zůstane pro dohledání; běhy, tabulky i název
-    („Hodnocení P-017 · Fonace“) se nemění, v historii jsou dál mezi analýzami.
+    dávkám), zůstane `former_assessment` a den přepočtu `retired_on`; běhy, tabulky
+    i název („Hodnocení P-017 · Fonace“) se nemění. V historii jsou dál pod
+    Hodnocením jako jedna šedá karta „nahrazeno přepočtem“ (`RunGroup.retired`).
     Vrací, kolik běhů upravil."""
+    today = datetime.now().strftime("%Y-%m-%d")
     changed = 0
     for run in list_runs(work_root):
         if run.assessment != assessment_id:
@@ -641,6 +697,7 @@ def retire_assessment_runs(work_root: Path, assessment_id: str) -> int:
         data = _read_json(run.dir / RUN_FILE)
         data["assessment"] = ""
         data["former_assessment"] = assessment_id
+        data["retired_on"] = today
         try:
             write_run_file(run.dir, **data)
         except OSError:

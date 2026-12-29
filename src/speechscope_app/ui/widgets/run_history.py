@@ -115,7 +115,14 @@ class RunCard(QFrame):
             # vyšetření pacienta z Hodnocení z nahrávek: běhy po úlohách v jedné kartě
             self.kind_pill = _pill(tr("hodnocení"), "accent")
             self.kind_pill.setToolTip(
-                tr("Běhy hodnocení z nahrávek, jeden na úlohu. Hodnocení je na stránce Hodnocení.")
+                tr(
+                    "Běhy, které nahradil přepočet hodnocení. Hodnocení pacienta už počítá "
+                    "s novějšími běhy, tyto jdou smazat."
+                )
+                if entry.retired
+                else tr(
+                    "Běhy hodnocení z nahrávek, jeden na úlohu. Hodnocení je na stránce Hodnocení."
+                )
             )
             head.addWidget(self.kind_pill, 0, Qt.AlignmentFlag.AlignTop)
         elif entry.norm:
@@ -158,7 +165,7 @@ class RunCard(QFrame):
     @staticmethod
     def _group_text(group: RunGroup) -> str:
         parts = [group.started.strftime("%d.%m. %H:%M") if group.started else ""]
-        if group.status == "ok":
+        if group.status in ("ok", "retired"):
             parts.append(tr("{n} úlohy").format(n=group.task_count))
             parts.append(tr("{n} nahrávek").format(n=group.total or group.processed))
         else:

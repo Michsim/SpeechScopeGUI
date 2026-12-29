@@ -1117,7 +1117,9 @@ class NormsPage(QWidget):
         self.about.setText(self._about_text(norm))
 
     def _show_quality(self, norm: Norm) -> None:
-        """Varování o kvalitě nahrávek kontrol s tlačítkem Kontroly a kvalita…."""
+        """Varování o kvalitě nahrávek kontrol s tlačítkem Kontroly a kvalita….
+
+        Jen počty; které nahrávky to jsou, ukáže dialog za tlačítkem."""
         found = quality_problems(norm)
         excluded = len(norm.info.excluded)
         if not found and not excluded:
@@ -1133,13 +1135,6 @@ class NormsPage(QWidget):
                     "{warn} podezřelých) a v normě se počítají."
                 ).format(n=len(open_found), bad=bad, warn=len(open_found) - bad)
             )
-            details = [
-                f"{tasks.label(c.task)}: {c.subject} {quality.summary(c.issues)}"
-                for c in open_found[:4]
-            ]
-            if len(open_found) > 4:
-                details.append("…")
-            lines.append(" · ".join(details))
         if excluded:
             lines.append(tr("Vyřazeno z normy: {n} nahrávek.").format(n=excluded))
         self.quality_text.setText("\n".join(lines))

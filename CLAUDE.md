@@ -935,6 +935,23 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   hodnocení `PendingCard` téhož id (`_fill_list` kartu hodnocení skryje),
   Zahodit… vrátí staré hodnocení; `finish_plan` ho pak přepíše na místě
   (stejné id, nové odkazy), běhy se sloučí do nové složky vyšetření.
+  **Nahrazené běhy zůstávají pod Hodnocením** (28. 12. 2026; mění větu výše, mezi analýzy už
+  nespadnou, kde byly čtyři samostatné řádky na pacienta): `RunInfo.former_assessment` a `retired_on`
+  (den přepočtu, zapisuje `retire_assessment_runs`), `RunInfo.kind` je pak hodnocení a `group_runs`
+  je složí do vlastní skupiny za každý přepočet (`RunGroup.retired`, `former`, `assessment_id`;
+  `key` je jiný než u karty nových běhů, stav `retired` = šedý štítek „nahrazeno“, název
+  „P-017 · nahrazeno přepočtem 26. 12. 2026“, starší záznam bez dne bere začátek nových běhů).
+  V přehledu Výsledků šedý řádek, Otevřít v Hodnocení vede na pacienta, Smazat… smaže všechny
+  najednou; do Naposledy dokončeno na Domů nejdou, `_merge_finished_groups` je přeskočí. Záznam
+  v katalogu `run_info` bez pole `former_assessment` se přečte znovu ze souborů.
+- **Jedno vyšetření z mřížky se slučuje do jedné složky** (29. 12. 2026; mění „složky se neslučují“
+  u plánů s `plan_type` výše): průvodce jede od 20. 12. přes mřížku i pro jedno vyšetření, plán má
+  pak typ „series“ a běhy zůstávaly ploché, složka na úlohu. `_merge_finished_groups` teď plán
+  „series“ sloučí, když z něj vzniklo jediné hodnocení (`MainWindow._single_assessment`: nejvýš
+  jedno datum ve `visits` a na běhy ukazuje právě jedno hodnocení z katalogu; dvě vyšetření téhož
+  dne s různou poznámkou tedy ne); víc vyšetření a „multi“ zůstávají ploché. Karta běhů nese id
+  plánu, ne hodnocení, proto `_finish_assessment` volá `_merge_finished_groups(only=plan.id)`.
+  Starší ploché běhy se sloučí při příštím otevření Výsledků.
 - **Vlastní úlohy** (`backend/tasks.py`, rozhodnuto 29. 10. 2026 večer, mockup
   https://claude.ai/artifact/7tDEUpd2eP7RVwrXdPG5vz, `docs/mockups/vlastni-uloha/` mimo
   git): `CustomTask` = klíč (slug názvu, `registry().new_key`), název, `base` = úloha
@@ -1026,6 +1043,15 @@ s Uložit a rozpracovaný stav zmizely; `summary_text` pro testy.
   podle id hodnocení a vyhodnocení po dimenzích). Pod grafem vybrané dimenze nebo úlohy je skupina „Položky“:
   graf každé položky zvlášť v SD proti normě s hodnotou v jednotkách u bodu („1,43 (+2,8)“), položka bez jediné
   hodnoty graf nemá; tabulka `trend_items` je skrytá (jen data).
+
+- **Položka schovaná průměrem** (26. 12. 2026, mockup https://claude.ai/artifact/Uv6aJKJjfSXj3ePJy61Kmb artboard 34,
+  podoba A; snímky `docs/mockups/polozka-mimo/` mimo git): dimenze je průměr odchylek položek, takže položka mimo
+  normu se ztratí nebo ji vyruší položka na opačné straně (Prozódie −0,4 při F0 SD +1,4 a SD intenzity −2,0).
+  `assessment.hidden_items(result)` vrátí text a pásmo, když je některá položka v horším pásmu než dimenze
+  („1 položka hraniční“, „2 položky mimo normu“): dlaždice má pod osou řádek barvou toho pásma (`TileInfo.note`,
+  `note_band`; všechny dlaždice jsou pak stejně vysoké, `NOTE_HEIGHT`), osa pavouka tečku za skóre (`Axis.flag`).
+  Nic se nepočítá jinak. Platí i pro osy po úlohách. Zatím jen záložka Vyšetření; Vývoj v čase, přehled pacientů
+  a zpráva PDF to nehlásí. Jiný výpočet (záporné odchylky jako nula, mockup D) odložen na debatu s týmem.
 
 ## Průvodce Hodnocení pacienta: nový · existující · víc pacientů (20. 12. 2026)
 - Mockup https://claude.ai/artifact/CTvi3L22uFugaW2xNUvt1Z (artboardy G1 až G3; snímky `docs/mockups/pruvodce-pacient/`
@@ -1759,5 +1785,14 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   stejné okraje, pevné šířky a poměry jako `TaskRowWidget(table=True)`, proto sedí nad sloupci), ⓘ je tlačítko
   Co se počítá. Průvodci Nová norma a formulář jednoho vyšetření mají řádky úloh dál jako karty.
   **Rozhodnuto, že zůstává:** seznam Dimenzí, jak je; barevný pruh u karet skupin v Porovnání (zatím).
+- **Upozornění říká jen kolik a čeho** (29. 12. 2026, rozhodnutí uživatele): jednotlivé nahrávky,
+  kontroly ani feature se v textu upozornění nevypisují (ani „první tři a …“); jsou v tabulce nebo
+  dialogu, na který vede tlačítko, a v nápovědě upozornění přes `ui/listing.py` `tooltip_list`
+  (nejvýš 30 řádků, pak „… a dalších n“). Platí pro rámeček kvality na Normách (jen počty, výčet
+  je v Kontroly a kvalita…), krátké nahrávky v kroku 2 Analýzy, poznámku pod nahrávkami vyšetření
+  na Pacientech (kvalita, chybějící běhy, jiná verze feature), kopie po Jen segmentace · Jen přepis
+  ve Výsledcích, kontroly zároveň na Pacientech v průvodci Nová norma a nahrávky bez řádku
+  v manifestu v Údajích nahrávek. Zpráva PDF výčty nechává (nápovědu nemá), stejně pruh
+  „Neuloženo“ na Dimenzích (názvy změněných dimenzí).
 - Změny GUI nejdřív navrhnout (text, mockup), pak psát; snímek před
   commitem. Návrhy jsou v `docs/navrh-gui-2.md`.

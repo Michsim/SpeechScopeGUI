@@ -364,7 +364,7 @@ def test_norm_quality_warning_dialog_and_exclusion(qtbot: QtBot, settings: AppSe
     assert not card.quality_pill.isHidden() and card.quality_pill.text() == "kvalita: 2"
     assert not page.quality_box.isHidden()
     assert "2 nahrávek kontrol neprošlo" in page.quality_text.text()
-    assert "HC000" in page.quality_text.text()
+    assert "HC0" not in page.quality_text.text()  # které to jsou, ukáže až dialog
 
     dialog = page.make_quality_dialog()
     qtbot.addWidget(dialog)
@@ -615,7 +615,8 @@ def test_pick_runs_analyses_and_assessments_with_patient_warning(
     dialog.set_runs("phonation", [analysis, visit])
     dialog.go_next()
     assert dialog.patients_in_norm() == ["HN032"]
-    assert "zároveň na stránce Pacienti (HN032)" in dialog.warnings.text()
+    assert "1 kontrol je zároveň na stránce Pacienti." in dialog.warnings.text()
+    assert "HN032" not in dialog.warnings.text() and "HN032" in dialog.warnings.toolTip()
 
 
 def test_new_norm_one_manifest_for_all_tasks(

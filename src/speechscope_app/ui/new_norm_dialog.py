@@ -91,6 +91,7 @@ from ..backend.protocol import Protocol
 from ..i18n import tr
 from . import theme
 from .custom_task_dialog import CustomTaskDialog
+from .listing import tooltip_list
 from .widgets.clean_table import (
     card,
     cell,
@@ -1454,6 +1455,7 @@ class NewNormDialog(QDialog):
         for warning in self._patient_warning():
             text += "\n" + warning
         self.extend_summary.setText(text)
+        self.extend_summary.setToolTip(self._patient_tip())
         if self.step() == 1:
             self._update_buttons()
 
@@ -1662,6 +1664,7 @@ class NewNormDialog(QDialog):
             )
         problems += self._patient_warning()
         self.warnings.setText("\n".join("⚠ " + p for p in problems))
+        self.warnings.setToolTip(self._patient_tip())
         self.warnings.setVisible(bool(problems))
 
     def patients_in_norm(self) -> list[str]:
@@ -1672,13 +1675,18 @@ class NewNormDialog(QDialog):
         found = self.patients_in_norm()
         if not found:
             return []
-        shown = ", ".join(found[:5]) + (" …" if len(found) > 5 else "")
         return [
             tr(
-                "{n} kontrol je zároveň na stránce Pacienti ({names}). Do normy patří jen "
+                "{n} kontrol je zároveň na stránce Pacienti. Do normy patří jen "
                 "zdraví; pacienta v normě by hodnocení srovnávalo se sebou samým."
-            ).format(n=len(found), names=shown)
+            ).format(n=len(found))
         ]
+
+    def _patient_tip(self) -> str:
+        """Které kontroly jsou zároveň pacienty: jen do nápovědy u varování."""
+        return tooltip_list(
+            self.patients_in_norm(), title=tr("Kontroly, které jsou zároveň na stránce Pacienti:")
+        )
 
     def _few_controls(self, by_task: dict[str, list[Path]]) -> list[str]:
         out = []

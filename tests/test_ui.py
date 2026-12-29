@@ -467,7 +467,7 @@ def test_transcribe_only_writes_work_dir(
     assert results.title_label.text() == "Pacienti říjen"  # název, ne protokol
     assert results.history.card(results.history.current_row()).title.text() == "Pacienti říjen"
     assert not results.work_btn.isHidden() and results._work_dir == work / "transcript"
-    assert "Kopie ve složce běhu (3): p01.txt, p03_short.txt, p04.txt." in results.summary.text()
+    assert "Kopie ve složce běhu: 3." in results.summary.text()  # bez výčtu souborů
     assert str(work / "transcript") in results.summary.text()
 
     page.set_mode("segments")
@@ -1452,7 +1452,10 @@ def test_analysis_warns_about_short_recordings(
     page._apply_exclusions()
     page._update_run_state()  # skenování složky to volá samo, tady se délky podstrčily
     assert page.select_protocol("Fonace, základní")
-    assert not page.short_warning.isHidden() and "p03_short.wav" in page.short_warning.text()
+    # řádek říká jen kolik, které nahrávky to jsou, je v nápovědě
+    assert not page.short_warning.isHidden() and "Krátké nahrávky: 1" in page.short_warning.text()
+    assert "p03_short.wav" not in page.short_warning.text()
+    assert "p03_short.wav" in page.short_warning.toolTip()
     assert [r.name for r in page.short_recordings()] == ["p03_short.wav"]
     assert page.select_protocol("DDK, základní")  # DDK práh délky nemá
     assert page.short_warning.isHidden() and page.short_recordings() == []

@@ -45,6 +45,7 @@ from ...backend.protocol import Protocol, card_infos, summarize
 from ...i18n import tr
 from .. import theme
 from ..file_actions import file_menu, open_file
+from ..listing import tooltip_list
 from ..pages.run import format_seconds
 from ..protocol_detail import ProtocolDetailDialog
 from ..widgets.elided_label import ElidedLabel
@@ -1895,22 +1896,24 @@ class BatchPage(QWidget):
         if not short or proto is None:
             self.short_warning.hide()
             return
-        names = ", ".join(r.name for r in short[:3]) + (" …" if len(short) > 3 else "")
         if len(self._task_groups()) > 1:  # víc úloh: každá má vlastní práh
             limit_text = tr("pod prahem své úlohy")
         else:
             limit = quality.min_duration(proto.task) or 0
             limit_text = tr("{task} pod {s} s").format(task=tasks.label(proto.task), s=f"{limit:g}")
         self.short_warning.setText(
-            tr("⚠ Krátké nahrávky ({n}, {limit}): {names} · budou označené").format(
-                n=len(short), limit=limit_text, names=names
+            tr("⚠ Krátké nahrávky: {n} ({limit}) · budou označené").format(
+                n=len(short), limit=limit_text
             )
         )
+        # které to jsou, je jen v nápovědě; řádek říká kolik
         self.short_warning.setToolTip(
             tr(
                 "Nahrávky kratší, než úloha potřebuje (prahy v Nastavení › Kontrola kvality). "
                 "Spočítají se, ale ve výsledcích budou označené jako podezřelé."
             )
+            + "\n\n"
+            + tooltip_list(r.name for r in short)
         )
         self.short_warning.show()
 

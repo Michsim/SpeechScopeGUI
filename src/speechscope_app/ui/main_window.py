@@ -461,7 +461,9 @@ class MainWindow(QMainWindow):
         done = [
             entry
             for entry in self.runs_page.history.all_entries()
-            if entry.started is not None and not runs_mod.entry_running(entry)
+            if entry.started is not None
+            and not runs_mod.entry_running(entry)
+            and not (isinstance(entry, RunGroup) and entry.retired)  # nahrazené přepočtem ne
         ]
         done.sort(key=lambda entry: entry.started, reverse=True)
         self.home_page.set_recent([runs_mod.recent_entry(entry) for entry in done[:RECENT_ROWS]])
@@ -1553,7 +1555,7 @@ class MainWindow(QMainWindow):
             text = tr(
                 "Úlohy, které se počítaly jiným protokolem než kontroly normy {norm}, se "
                 "spočítají znovu protokolem normy ({n} vyšetření). Hodnocení se po skončení "
-                "přepíší, dosavadní běhy zůstanou ve Výsledcích mezi analýzami."
+                "přepíší, dosavadní běhy zůstanou ve Výsledcích pod Hodnocením jako nahrazené."
             ).format(norm=norm.info.display_name, n=len(ids))
             if missing:
                 text += "\n\n" + tr("Protokol normy tu chybí pro: {tasks}.").format(
@@ -1592,7 +1594,7 @@ class MainWindow(QMainWindow):
 
         Plán má id hodnocení, po poslední dávce `finish_plan` hodnocení přepíše
         (stejné id, nové odkazy na běhy). Dosavadní běhy zůstávají ve Výsledcích,
-        jen už ne pod kartou hodnocení (`retire_assessment_runs`)."""
+        pod Hodnocením jako šedá karta „nahrazeno přepočtem“ (`retire_assessment_runs`)."""
         plan_path = self.settings.assessments_dir() / f"{assessment_id}{PLAN_SUFFIX}"
         if plan_path.exists() or self._plan_busy("assessment", plan_path):
             self.statusBar().showMessage(tr("Hodnocení se už počítá."), 6000)
@@ -1612,7 +1614,7 @@ class MainWindow(QMainWindow):
                 tr(
                     "Nahrávky hodnocení {subject} se spočítají znovu současnou knihovnou "
                     "({n} dávek). Hodnocení se po skončení nahradí, dosavadní běhy zůstanou "
-                    "ve Výsledcích mezi analýzami."
+                    "ve Výsledcích pod Hodnocením jako nahrazené."
                 ).format(subject=plan.patient.subject, n=len(plan.tasks)),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
@@ -1636,7 +1638,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 tr("Hodnocení {subject} je hotové.").format(subject=assessments[0].subject), 10000
             )
-            self._merge_finished_groups(only=assessments[0].id)
+            # karta běhů nese id plánu; u plánu z mřížky vyšetření je jiné než id hodnocení
+            self._merge_finished_groups(only=plan.id)
         else:
             self.statusBar().showMessage(
                 tr("Založeno {n} vyšetření ({p}).").format(
@@ -1654,16 +1657,26 @@ class MainWindow(QMainWindow):
 
         Rozpracované (plán ještě existuje, dávka běží nebo čeká) se nechají. Když
         přesun nejde (otevřený soubor), zůstanou ploché a zkusí se při příštím
-        otevření Výsledků."""
+        otevření Výsledků. Plán z mřížky vyšetření (`plan_type` series) se sloučí,
+        jen když z něj vzniklo jediné hodnocení (`_single_assessment`); běhy víc
+        vyšetření nebo víc pacientů zůstávají ploché."""
         merged = 0
+        assessments: list | None = None  # katalog se čte nejvýš jednou a jen když je třeba
         running = getattr(self, "_running_plan", None) if self.run_page.runner.running else None
         for entry in group_runs(list_runs(self.settings.work_root)):
             if not isinstance(entry, RunGroup) or entry.dir is not None:
                 continue
-            if entry.plan_type:
-                continue  # běh patří k víc vyšetřením: zůstane plochý, sdruží ho jen karta
+            if entry.plan_type == "multi" or entry.retired:
+                # běh patří k víc pacientům, nebo ho nahradil přepočet: zůstane plochý,
+                # sdruží ho jen karta
+                continue
             if only is not None and entry.key != only:
                 continue
+            if entry.plan_type:
+                if assessments is None:
+                    assessments = list(self.catalog.assessments())
+                if not self._single_assessment(entry, assessments):
+                    continue
             plan_path = self.settings.assessments_dir() / f"{entry.key}{PLAN_SUFFIX}"
             if plan_path.exists() or entry.status == "running":
                 continue
@@ -1685,6 +1698,19 @@ class MainWindow(QMainWindow):
                 self._run_moved(old, new)
             merged += 1
         return merged
+
+    @staticmethod
+    def _single_assessment(group: RunGroup, assessments: list) -> bool:
+        """Běhy plánu z mřížky vyšetření patří jedinému hodnocení (jedno vyšetření).
+
+        Průvodce jede přes mřížku i pro jedno vyšetření; takové běhy jdou do jedné
+        složky jako dřív. Víc dat v plánu, nebo běh, na který ukazuje víc hodnocení
+        (dvě vyšetření téhož dne s různou poznámkou) či žádné, zůstává plochý."""
+        if len(group.visits) > 1:
+            return False
+        keys = {run.key for run in group.runs}
+        owners = {a.id for a in assessments if any(ref.run in keys for ref in a.recordings)}
+        return len(owners) == 1
 
     def discard_assessment_plan(self, key: Path, *, confirm: bool = True) -> bool:
         """Rozpracované hodnocení zahodit; spočítané běhy zůstávají ve Výsledcích."""

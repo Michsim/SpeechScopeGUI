@@ -103,6 +103,7 @@ from ..assessment_build_dialog import NewAssessmentChoiceDialog
 from ..assessment_dialog import AssessmentDialog, match_text
 from ..feature_detail import split_unit
 from ..file_actions import file_menu, open_file
+from ..listing import tooltip_list
 from ..recording_detail import ColumnInfo, RecordingDetailDialog, column_index
 from ..report_dialog import ReportDialog
 from ..report_pdf import write_pdf
@@ -161,6 +162,32 @@ WINDOWS: tuple[tuple[str, int | None], ...] = (  # výchozí ±5 (30. 10. 2026)
 
 def _band_order(band: str) -> int:
     return {"bad": 3, "warn": 2, "ok": 1}.get(band, 0)
+
+
+_BAND_RANK = {"ok": 0, "warn": 1, "bad": 2}
+
+
+def hidden_items(result) -> tuple[str, str]:  # noqa: ANN001
+    """Položky v horším pásmu, než vyšla dimenze (průměr je schová): text a pásmo.
+
+    Dimenze je průměr odchylek položek, takže jedna položka mimo normu se ztratí
+    mezi ostatními nebo ji vyruší položka na opačné straně. Nic se nepočítá znovu."""
+    own = _BAND_RANK.get(result.band, 0)
+    bands = [i.band for i in result.items if i.score is not None and i.band in _BAND_RANK]
+    worst = max(bands, key=lambda b: _BAND_RANK[b], default="")
+    if not worst or _BAND_RANK[worst] <= own:
+        return "", ""
+    n = bands.count(worst)
+    if worst == "bad":
+        texts = (
+            tr("1 položka mimo normu"),
+            tr("{n} položky mimo normu"),
+            tr("{n} položek mimo normu"),
+        )
+    else:
+        texts = (tr("1 položka hraniční"), tr("{n} položky hraniční"), tr("{n} položek hraničních"))
+    text = texts[0] if n == 1 else texts[1] if n < 5 else texts[2]
+    return text.format(n=n), worst
 
 
 def worst_band(evaluation: Evaluation | None) -> str:
@@ -3367,6 +3394,8 @@ class AssessmentPage(QWidget):
                         BAND_LABELS.get(result.band, ""),
                         format_sd(result.score).removesuffix(" SD"),
                         _score_tooltip(result),
+                        note=hidden_items(result)[0],
+                        note_band=hidden_items(result)[1],
                     )
                 )
             else:
@@ -3510,7 +3539,10 @@ class AssessmentPage(QWidget):
             self._open_detail(rec)
 
     def _fill_chart(self, evaluation: Evaluation) -> None:
-        axes = [Axis(_dimension_label(r), r.score or 0.0, r.band) for r in evaluation.shown]
+        axes = [
+            Axis(_dimension_label(r), r.score or 0.0, r.band, hidden_items(r)[1])
+            for r in evaluation.shown
+        ]
         self.chart.set_axes(axes)
         missing = [
             f"{r.dimension.display_name}: {r.reason}" for r in evaluation.missing if r.reason
@@ -3800,33 +3832,45 @@ class AssessmentPage(QWidget):
                     "srovnání je jen orientační."
                 )
             )
+        # poznámka říká jen kolik; které feature a nahrávky to jsou, je v nápovědě,
+        # ve sloupci kvalita tabulky a u položek stromu
+        tips: list[str] = []
         changed = _changed_versions(recs, norm)
         if changed:
             notes.append(
                 tr(
-                    "Jiná verze feature než u kontrol normy: {items}. Normu nebo hodnocení "
-                    "je třeba spočítat znovu, srovnání je jen orientační."
-                ).format(items=", ".join(changed))
+                    "Jiná verze feature než u kontrol normy (feature: {n}). Normu nebo "
+                    "hodnocení je třeba spočítat znovu, srovnání je jen orientační."
+                ).format(n=len(changed))
             )
+            tips.append(tooltip_list(changed, title=tr("Jiná verze feature než u kontrol:")))
         flagged = [r for r in recs if quality.level_of(quality.assess(r.data, r.task))]
         if flagged:
             notes.append(
                 tr(
-                    "Kontrola kvality: {files}. Hodnoty z takové nahrávky jsou ve stromu "
-                    "označené ⚠ a mohou být zkreslené."
-                ).format(
-                    files="; ".join(
+                    "Kontrolou kvality neprošlo nahrávek: {n} (sloupec kvalita). Hodnoty "
+                    "z takové nahrávky jsou ve stromu označené ⚠ a mohou být zkreslené."
+                ).format(n=len(flagged))
+            )
+            tips.append(
+                tooltip_list(
+                    (
                         f"{r.file} ({quality.summary(quality.assess(r.data, r.task))})"
                         for r in flagged
-                    )
+                    ),
+                    title=tr("Neprošly kontrolou kvality:"),
                 )
             )
         if self._missing:
             notes.append(
-                tr("V bězích chybí: {files} (běh smazaný nebo přepočítaný).").format(
-                    files=", ".join(r.file for r in self._missing)
+                tr("V bězích chybí nahrávek: {n} (běh smazaný nebo přepočítaný).").format(
+                    n=len(self._missing)
                 )
             )
+            tips.append(
+                tooltip_list((r.file for r in self._missing), title=tr("V bězích chybí:"))
+            )
+        self.recordings_note.setToolTip("\n\n".join(tips))
         for col in (0, 3, 4):
             fit_widget_column(self.recordings, col, extra=16)
         fit_height(self.recordings, max_rows=5)

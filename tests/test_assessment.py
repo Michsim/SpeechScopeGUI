@@ -594,7 +594,9 @@ def test_changed_feature_version_is_shown(qtbot: QtBot, settings: AppSettings) -
     assert page.recordings.item(0, 3).text() == "jiná verze feature"
     assert page.recordings.item(0, 3).toolTip() == f"{pert} 1.1 (norma 1.0)"
     note = page.recordings_note.text()
-    assert f"{pert} 1.1 (norma 1.0)" in note and "spočítat znovu" in note
+    # poznámka říká jen kolik feature, které to jsou, je v nápovědě a u řádku nahrávky
+    assert "(feature: 1)" in note and "spočítat znovu" in note and pert not in note
+    assert f"{pert} 1.1 (norma 1.0)" in page.recordings_note.toolTip()
     voice = page.tree.topLevelItem(0)
     hnr = voice.child(0)
     assert hnr.text(0).endswith("\u26a0") and "1.1 u pacienta, 1.0 u kontrol" in hnr.toolTip(0)
@@ -1019,7 +1021,10 @@ def test_quality_flags_recording_table_and_tree(qtbot: QtBot, settings: AppSetti
     fon = page.recordings.item(rows["P-017_fonace.wav"], 4)
     assert fon.text() == "podezřelá" and "délka nahrávky 3 s < 5 s" in fon.toolTip()
     assert list(rows) == ["P-017_fonace.wav"]  # hodnocení jen z fonace
-    assert "Kontrola kvality: P-017_fonace.wav" in page.recordings_note.text()
+    # poznámka říká jen kolik, nahrávka s důvodem je v nápovědě (a ve sloupci kvalita)
+    assert "Kontrolou kvality neprošlo nahrávek: 1" in page.recordings_note.text()
+    assert "P-017_fonace.wav" not in page.recordings_note.text()
+    assert "P-017_fonace.wav (délka nahrávky 3 s < 5 s" in page.recordings_note.toolTip()
     flagged = []
     for i in range(page.tree.topLevelItemCount()):
         top = page.tree.topLevelItem(i)
@@ -1117,3 +1122,45 @@ def test_item_rows_do_not_flash_as_windows(qtbot, qapp) -> None:
         qapp.removeEventFilter(spy)
     assert spy.seen == []
     assert not rows.rows[0].text.isHidden() and rows.rows[1].text.isHidden()
+
+
+def test_tile_notes_item_hidden_by_the_average(qtbot: QtBot) -> None:
+    """Dimenze v normě s položkou mimo: dlaždice to řekne, pavouk má tečku."""
+    from types import SimpleNamespace as NS
+
+    from speechscope_app.ui.pages.assessment import hidden_items
+    from speechscope_app.ui.widgets.dimension_tiles import DimensionTiles, TileInfo
+    from speechscope_app.ui.widgets.spider_chart import Axis
+
+    def result(band: str, *items: str):  # noqa: ANN202
+        return NS(band=band, items=[NS(score=1.0 if b else None, band=b) for b in items])
+
+    assert hidden_items(result("ok", "warn", "ok")) == ("1 položka hraniční", "warn")
+    assert hidden_items(result("ok", "bad", "warn", "bad")) == ("2 položky mimo normu", "bad")
+    assert hidden_items(result("warn", "bad", "ok")) == ("1 položka mimo normu", "bad")
+    assert hidden_items(result("ok", *["warn"] * 5)) == ("5 položek hraničních", "warn")
+    # položka ve stejném nebo lepším pásmu než dimenze se nehlásí, bez skóre se nepočítá
+    assert hidden_items(result("warn", "warn", "ok")) == ("", "")
+    assert hidden_items(result("bad", "bad", "warn")) == ("", "")
+    assert hidden_items(result("ok", "ok", "")) == ("", "")
+
+    tiles = DimensionTiles()
+    qtbot.addWidget(tiles)
+    tiles.set_tiles(
+        [
+            TileInfo(
+                "a",
+                "Prozódie",
+                -0.4,
+                "ok",
+                "v normě",
+                "−0,4",
+                note="1 položka hraniční",
+                note_band="warn",
+            ),
+            TileInfo("b", "Timing", 1.6, "warn", "hraniční", "+1,6"),
+        ]
+    )
+    assert tiles.tile("a").note.text() == "● 1 položka hraniční" and tiles.tile("b").note is None
+    assert tiles.tile("a").height() == tiles.tile("b").height()  # řada zůstává zarovnaná
+    assert Axis("Prozódie", -0.4, "ok").flag == ""

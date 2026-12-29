@@ -133,7 +133,9 @@ def _cells(entry: Entry) -> list[str]:
         return [
             entry.display_name,
             task_text,
-            tr("hodnocení · {done} z {n} úloh").format(done=entry.done, n=entry.task_count),
+            tr("starší běhy hodnocení")
+            if entry.retired
+            else tr("hodnocení · {done} z {n} úloh").format(done=entry.done, n=entry.task_count),
             str(files) if files else "",
             entry.status_label,
             seconds,
@@ -536,6 +538,17 @@ class RunsPage(QWidget):
                     font.setBold(True)
                     item.setFont(font)
                     item.setToolTip(str(_entry_dir(entry)))
+                    if isinstance(entry, RunGroup) and entry.retired:
+                        # nahrazeno přepočtem: celý řádek šedě, hodnocení už počítá s novějšími
+                        item.setForeground(QColor(theme.MUTED))
+                        item.setToolTip(
+                            tr(
+                                "Běhy, které nahradil přepočet hodnocení. Hodnocení pacienta už "
+                                "počítá s novějšími běhy, tyto jdou smazat."
+                            )
+                            + "\n"
+                            + str(_entry_dir(entry))
+                        )
                 elif c == COL_TASK and text:
                     item.setText("")  # pod štítkem nic viditelného, ani ve vybraném řádku
                     self.table.setCellWidget(

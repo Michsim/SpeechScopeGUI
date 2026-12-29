@@ -65,6 +65,7 @@ class Axis:
     label: str
     score: float
     band: str  # ok | warn | bad
+    flag: str = ""  # pásmo nejhorší položky, když je horší než dimenze: tečka za skóre
 
 
 @dataclass(slots=True)
@@ -337,11 +338,22 @@ class SpiderChart(QWidget):
             box = box.translated(0, -metrics_h)
             painter.setFont(small)
             painter.setPen(QColor(BAND_COLORS.get(axis.band, theme.NEUTRAL)))
-            painter.drawText(
-                box.translated(0, metrics_h),
-                int(align | Qt.AlignmentFlag.AlignVCenter),
-                format_sd(axis.score),
-            )
+            score_box = box.translated(0, metrics_h)
+            score_text = format_sd(axis.score)
+            painter.drawText(score_box, int(align | Qt.AlignmentFlag.AlignVCenter), score_text)
+            if axis.flag:
+                # položka v horším pásmu než dimenze: tečka barvou toho pásma za skóre
+                text_w = painter.fontMetrics().horizontalAdvance(score_text)
+                if align == Qt.AlignmentFlag.AlignLeft:
+                    end = score_box.left() + text_w
+                elif align == Qt.AlignmentFlag.AlignRight:
+                    end = score_box.right()
+                else:
+                    end = score_box.center().x() + text_w / 2
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(BAND_COLORS.get(axis.flag, theme.NEUTRAL)))
+                painter.drawEllipse(QPointF(end + 8, score_box.center().y()), 3.5, 3.5)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
 
     # --- jedna dimenze: pruh ---------------------------------------------------------
 

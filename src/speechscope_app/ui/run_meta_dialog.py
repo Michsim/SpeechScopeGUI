@@ -35,6 +35,7 @@ from ..backend.run_meta import (
 )
 from ..i18n import tr
 from . import theme
+from .listing import tooltip_list
 from .widgets.menu import Menu
 from .widgets.meta_table import COLUMN_PROP, MetaRow, MetaTable
 
@@ -227,9 +228,8 @@ class RunMetaDialog(QDialog):
             name=path.name, m=match.matched, n=len(self._keys)
         )
         if match.unmatched:
-            text += " · " + tr("bez řádku v manifestu: {files}").format(
-                files=", ".join(match.unmatched[:8]) + (" …" if len(match.unmatched) > 8 else "")
-            )
+            text += " · " + tr("bez řádku v manifestu: {n}").format(n=len(match.unmatched))
+        self._manifest_tip = tooltip_list(match.unmatched, title=tr("Bez řádku v manifestu:"))
         if manifest.problems:
             text += " · " + "; ".join(manifest.problems[:3])
         self._manifest_note = text
@@ -245,6 +245,7 @@ class RunMetaDialog(QDialog):
         if removed:
             parts.append(tr("odebrat: {columns}").format(columns=", ".join(removed)))
         self.status.setText(" · ".join(parts))
+        self.status.setToolTip(getattr(self, "_manifest_tip", ""))
         self.save_btn.setEnabled(edits > 0 or bool(removed))
 
     # --- uložení ------------------------------------------------------------------------

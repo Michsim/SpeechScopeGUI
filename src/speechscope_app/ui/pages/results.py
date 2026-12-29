@@ -449,7 +449,8 @@ class ResultsPage(QWidget):
         self.task_shown.emit(run)
 
     def _group_title(self, group: RunGroup) -> str:
-        if group.plan_type:  # karta plánu s víc vyšetřeními: „P-017 · Vývoj v čase“
+        # karta plánu s víc vyšetřeními („P-017 · 2 vyšetření“) a běhy nahrazené přepočtem
+        if group.plan_type or group.retired:
             return group.display_name
         when = group.started.strftime("%d. %m. %Y") if group.started else ""
         return tr("Hodnocení {subject}, {date}").format(subject=group.display_name, date=when)
@@ -461,7 +462,7 @@ class ResultsPage(QWidget):
 
     def _open_assessment(self) -> None:
         if self._group is not None:
-            self.open_assessment_requested.emit(self._group.key)
+            self.open_assessment_requested.emit(self._group.assessment_id)
 
     # --- jeden běh ------------------------------------------------------------------------
 
@@ -1017,10 +1018,7 @@ class ResultsPage(QWidget):
             )
         ]
         if copies:
-            shown = ", ".join(copies[:8]) + (", …" if len(copies) > 8 else "")
-            parts.append(
-                tr("Kopie ve složce běhu ({n}): {files}.").format(n=len(copies), files=shown)
-            )
+            parts.append(tr("Kopie ve složce běhu: {n}.").format(n=len(copies)))
         if cut:
             parts.append(tr("Vyříznutý zvuk ({n}) ve složce cut.").format(n=len(cut)))
         if info.work_dir is not None:
