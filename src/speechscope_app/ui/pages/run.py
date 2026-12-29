@@ -95,6 +95,8 @@ class RunPage(QWidget):
     file_done = Signal(int, int)  # hotových, celkem; po každé nahrávce živého běhu
     queue_remove = Signal(int)  # vyhodit položku fronty
     queue_clear = Signal()
+    # věta navíc do potvrzení Zrušit… (hlavní okno: zruší se celé hodnocení či norma)
+    cancel_note = ""
 
     COL_FILE = 0
 
@@ -711,7 +713,8 @@ class RunPage(QWidget):
             tr(
                 "Opravdu zrušit výpočet? Hotovo je {done} nahrávek.\n"
                 "Hotové řádky zůstanou ve výsledcích, mezivýsledky ve složce work."
-            ).format(done=done),
+            ).format(done=done)
+            + ("\n\n" + self.cancel_note if self.cancel_note else ""),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

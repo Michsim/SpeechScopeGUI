@@ -1785,6 +1785,21 @@ uv run --with pillow python packaging\make_icon.py   # ikona a wordmark z icon\
   stejné okraje, pevné šířky a poměry jako `TaskRowWidget(table=True)`, proto sedí nad sloupci), ⓘ je tlačítko
   Co se počítá. Průvodci Nová norma a formulář jednoho vyšetření mají řádky úloh dál jako karty.
   **Rozhodnuto, že zůstává:** seznam Dimenzí, jak je; barevný pruh u karet skupin v Porovnání (zatím).
+- **Běžící hodnocení nebo norma je jedna věc** (29. 12. 2026, mockup
+  https://claude.ai/artifact/MKkCw9UhTbfnHd1UEw1KX6, `docs/mockups/bezici-hodnoceni/` mimo git; dřív
+  nahoře „Hodnocení P-017 · DDK“ s postupem jedné dávky a zbylé úlohy téhož hodnocení zvlášť „ve
+  frontě“): pruh „právě běží“ na Domů i ve Výsledcích má u plánu s víc úlohami název plánu
+  (`_queue_title`), „úloha 2 ze 4 · DDK · 1/2 nahrávek“, úlohy jako štítky se stavem (`home.TaskChips`:
+  hotová zeleně, běží modře, čeká šedě, chyba červeně; `running_tasks`, `run_tasks`) a souhrn celku
+  „3 z 8 nahrávek · hotovo kolem HH:MM“; pruh postupu i štítek v levé liště jdou přes celé hodnocení
+  (`MainWindow._plan_view`, `_plan_overall`, `_plan_finish`). Hlavní okno si drží běžící dávku
+  (`_running_job`) a hotové úlohy plánu, dokud čekají další (`_plan_done`, `_plan_closed`). Zbylé
+  úlohy běžícího plánu ve frontě nejsou (`_plan_mates`, `_queue_entries` je vynechá, indexy zůstávají
+  pozice ve frontě) a „Ve frontě · n“ počítá řádky, ne dávky. **Zrušit… ruší celé hodnocení**
+  (rozhodnuto): po zrušené dávce vypadnou z fronty i zbylé úlohy plánu, plán zůstane rozpracovaný
+  a jde dopočítat; potvrzení to říká (`RunPage.cancel_note`). Mezi úlohami téhož plánu se nic
+  nehlásí, jinak „Začal další výpočet: …“. Běžný běh a plán s jedinou úlohou vypadají jako dřív.
+  Záložka Průběh (`RunPage`) vypisuje dávky dál jednotlivě.
 - **Upozornění říká jen kolik a čeho** (29. 12. 2026, rozhodnutí uživatele): jednotlivé nahrávky,
   kontroly ani feature se v textu upozornění nevypisují (ani „první tři a …“); jsou v tabulce nebo
   dialogu, na který vede tlačítko, a v nápovědě upozornění přes `ui/listing.py` `tooltip_list`

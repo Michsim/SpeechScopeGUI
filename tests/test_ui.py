@@ -1719,6 +1719,67 @@ def test_finished_batch_does_not_pull_away(qtbot: QtBot, settings: AppSettings) 
     assert window.nav.currentRow() == PAGE_RESULTS
 
 
+def test_running_assessment_is_one_thing(
+    qtbot: QtBot, settings: AppSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Běžící hodnocení je na Domů i ve Výsledcích jeden řádek: úlohy jako štítky se
+    stavem, postup celku, zbylé úlohy nejsou ve frontě; Zrušit… ruší celé hodnocení."""
+    from speechscope_app import contract
+
+    window = MainWindow(settings)
+    qtbot.addWidget(window)
+    home, runs = window.home_page, window.runs_page
+    plan = Path("p.plan.json")
+
+    def job(task: str, n: int = 2, **kw: object) -> Job:
+        files = [Path(f"{task}{i}.wav") for i in range(n)]
+        return Job("extract", Protocol(task, task), files, **kw)  # type: ignore[arg-type]
+
+    def part(task: str) -> Job:
+        return job(task, plan_kind="assessment", plan=plan, plan_task=task, subject="P-017")
+
+    first, second = part("phonation"), part("ddk")
+    window._queue.extend([part("reading"), part("spontaneous"), job("reading", label="Pilot")])
+    # první úloha doběhla, druhá běží, dvě čekají a za nimi jiná analýza
+    window._running_job = first
+    window._plan_closed(contract.BatchState(total=2), ok=True, cancelled=False)
+    window._running_job = second
+    window._running_label = "Hodnocení P-017 · DDK"
+    window._show_queue()
+    window._show_progress("1/2")
+
+    assert home.running_title.text() == "Hodnocení P-017"
+    assert home.running_detail.text() == "úloha 2 ze 4 · DDK · 1/2 nahrávek"
+    chips = [("Fonace", "done"), ("DDK", "run"), ("Čtení", "wait"), ("Spontánní řeč", "wait")]
+    assert home.running_tasks.chips() == chips and not home.running_tasks.isHidden()
+    assert home.running_tasks.summary.text().startswith("3 z 8 nahrávek")
+    assert runs.run_title.text() == "Hodnocení P-017" and runs.run_tasks.chips() == chips
+    # ve frontě je jen to, co k běžícímu hodnocení nepatří, a počítají se řádky
+    assert [w.text() for w in home.queue_entries()] == ["Pilot"]
+    assert runs.queue_names() == ["Pilot"]
+    assert "1" in home.queue_title.text() and "1" in runs.queue_title.text()
+    assert [e.indices for e in window._queue_entries()] == [(2,)]
+    # pruh ukazuje nahrávky celého hodnocení
+    window._running_dir = settings.work_root
+    settings.work_root.mkdir(parents=True, exist_ok=True)
+    assert window._plan_overall(1, 2) == (3, 8)
+    # potvrzení Zrušit… říká, že jde o celé hodnocení
+    assert "Hodnocení P-017" in window.run_page.cancel_note
+    assert "(2)" in window.run_page.cancel_note
+
+    # zrušení běžící úlohy vyndá zbylé úlohy hodnocení, jiná analýza ve frontě zůstane
+    window._plan_closed(contract.BatchState(total=2), ok=False, cancelled=True)
+    assert [j.label for j in window.queued_jobs()] == ["Pilot"]
+    assert window._plan_done == {} and window.run_page.cancel_note == ""
+
+    # běžný běh a hodnocení s jedinou úlohou vypadají jako dřív, bez štítků
+    window._running_job = job("reading", label="Sám")
+    window._running_label = "Sám"
+    window._show_progress("0/2")
+    assert home.running_title.text() == "Sám" and home.running_detail.text() == "0/2 nahrávek"
+    assert home.running_tasks.chips() == [] and home.running_tasks.isHidden()
+
+
 def test_home_queue_groups_plans_and_removes(
     qtbot: QtBot, settings: AppSettings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1750,11 +1811,11 @@ def test_home_queue_groups_plans_and_removes(
     assert entries[0].title == "Hodnocení P-017" and len(entries[0].chips) == 2
     assert [w.text() for w in home.queue_entries()] == ["Hodnocení P-017", "Pilot", "Druhá"]
     assert not home.queue_more.isHidden() and "+1" in home.queue_more.text()
-    assert "5" in home.queue_title.text()
+    assert "4" in home.queue_title.text()  # počet řádků, ne dávek
     # Výsledky ukazují tytéž řádky (hodnocení jednou, ne dávku na úlohu), bez omezení počtu
     runs = window.runs_page
     assert runs.queue_names() == ["Hodnocení P-017", "Pilot", "Druhá", "Třetí"]
-    assert "5" in runs.queue_title.text()
+    assert "4" in runs.queue_title.text()
 
     # dvě dávky hodnocení naráz: s potvrzením
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.No)

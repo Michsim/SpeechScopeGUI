@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
 
 from ... import __version__
 from ...backend.cache import format_size, free_bytes
-from ...i18n import tr
+from ...i18n import N_, tr
 from .. import theme
 from ..widgets.clean_table import pill
 from ..widgets.elided_label import ElidedLabel
@@ -117,6 +117,58 @@ def queue_row(
     if on_click is not None:
         row.mousePressEvent = lambda event: (event.accept(), on_click())  # type: ignore[method-assign]
     return row
+
+
+CHIP_ROLES = {"done": "ok", "run": "accent", "wait": "neutral", "error": "missing"}
+CHIP_TIPS = {
+    "done": N_("hotovo"),
+    "run": N_("běží"),
+    "wait": N_("čeká"),
+    "error": N_("skončilo chybou"),
+}
+
+
+class TaskChips(QWidget):
+    """Úlohy běžícího hodnocení nebo normy jako štítky se stavem a souhrn vpravo.
+
+    Jedno hodnocení je na Domů i ve Výsledcích jedna věc (29. 12. 2026, mockup
+    https://claude.ai/artifact/MKkCw9UhTbfnHd1UEw1KX6): hotová úloha zeleně, běžící
+    modře, čekající šedě; vpravo nahrávky a čas celého hodnocení. Bez štítků skrytý.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(6)
+        self._layout.addStretch(1)
+        self.summary = QLabel("")
+        self.summary.setObjectName("muted")
+        self._layout.addWidget(self.summary)
+        self._chips: tuple[tuple[str, str], ...] = ()
+        self._widgets: list[QLabel] = []
+        self.hide()
+
+    def set(self, chips: tuple[tuple[str, str], ...], summary: str = "") -> None:
+        """`chips` = (název úlohy, stav done | run | wait | error); štítky jen při změně."""
+        self.summary.setText(summary)
+        if chips != self._chips:
+            self._chips = chips
+            for widget in self._widgets:
+                widget.hide()  # deleteLater maže až z fronty událostí, napřed skrýt
+                self._layout.removeWidget(widget)
+                widget.deleteLater()
+            self._widgets = []
+            for i, (label, state) in enumerate(chips):
+                chip = pill(label, CHIP_ROLES.get(state, "neutral"))
+                chip.setToolTip(tr(CHIP_TIPS.get(state, "")))
+                self._layout.insertWidget(i, chip, 0, Qt.AlignmentFlag.AlignVCenter)
+                self._widgets.append(chip)
+        self.setVisible(bool(chips))
+
+    def chips(self) -> list[tuple[str, str]]:
+        """Štítky a jejich stavy (pro testy)."""
+        return list(self._chips)
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,6 +345,8 @@ class HomePage(QWidget):
         self.running_detail.setObjectName("muted")
         run_head.addWidget(self.running_detail)
         run_text.addLayout(run_head)
+        self.running_tasks = TaskChips()  # úlohy běžícího hodnocení či normy se stavem
+        run_text.addWidget(self.running_tasks)
         self.running_bar = QProgressBar()
         self.running_bar.setTextVisible(False)
         self.running_bar.setFixedHeight(8)
@@ -535,10 +589,20 @@ class HomePage(QWidget):
         self._dismissed = True
         self._show_setup(False)
 
-    def set_running(self, title: str, detail: str) -> None:
-        """Pruh „právě běží“: název dávky a postup; fronta je pod ním (`set_queue`)."""
+    def set_running(
+        self,
+        title: str,
+        detail: str,
+        chips: tuple[tuple[str, str], ...] = (),
+        summary: str = "",
+    ) -> None:
+        """Pruh „právě běží“: název a postup; fronta je pod ním (`set_queue`).
+
+        U hodnocení nebo normy s víc úlohami jsou `chips` úlohy se stavem a `summary`
+        nahrávky a čas celého hodnocení; běžný běh je nemá."""
         self.running_title.setText(title)
         self.running_detail.setText(detail)
+        self.running_tasks.set(chips, summary)
         self.idle.hide()
         self.running.show()
 
@@ -558,11 +622,11 @@ class HomePage(QWidget):
             widget.hide()  # deleteLater maže až z fronty událostí, napřed skrýt
             widget.deleteLater()
         self._queue_widgets = []
-        count = sum(len(e.indices) or 1 for e in entries)
         self.queue_box.setVisible(bool(entries))
         if not entries:
             return
-        self.queue_title.setText(tr("Ve frontě · {n}").format(n=count))
+        # počet řádků, ne dávek: hodnocení se čtyřmi úlohami je ve frontě jednou
+        self.queue_title.setText(tr("Ve frontě · {n}").format(n=len(entries)))
         for number, entry in enumerate(entries[:QUEUE_ROWS], start=1):
             row = self._queue_row(number, entry)
             self.queue_rows.addWidget(row)

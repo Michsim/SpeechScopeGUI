@@ -196,6 +196,9 @@ class MainWindow(QMainWindow):
 
         self._queue: list[Job] = []
         self._last_progress = ""
+        self._running_job: Job | None = None  # dávka, která právě běží
+        # hotové úlohy běžícího hodnocení či normy (název, nahrávek, stav), dokud čekají další
+        self._plan_done: dict[tuple[str, Path | None], list[tuple[str, int, str]]] = {}
         self.catalog = Catalog(settings.catalog_path())  # pacienti, hodnocení, index běhů
         history_mod.use_catalog(self.catalog)  # RunInfo podle otisku souborů, ne YAML a CSV pokaždé
         self.env_page = EnvironmentPage()
@@ -743,8 +746,9 @@ class MainWindow(QMainWindow):
         run_dir = getattr(self, "_running_dir", None)
         if run_dir is None or not run_dir.is_dir():
             return
-        self.home_page.set_progress(processed, total)
-        self.runs_page.set_progress(processed, total)
+        overall = self._plan_overall(processed, total)
+        self.home_page.set_progress(*(overall or (processed, total)))
+        self.runs_page.set_progress(processed, total, overall)
         try:
             write_run_file(
                 run_dir,
@@ -817,26 +821,29 @@ class MainWindow(QMainWindow):
     def _show_progress(self, text: str) -> None:
         """Postup běhu v nabídce a v titulku, ať je vidět i z jiné stránky."""
         self._last_progress = text
+        rows = getattr(self, "_queue_rows", [])
         if text:
-            self.home_page.set_running(
-                getattr(self, "_running_label", "") or getattr(self, "_running_name", ""),
-                tr("{progress} nahrávek").format(progress=text) if "/" in text else text,
-            )
-            rows = getattr(self, "_queue_rows", [])
+            title = getattr(self, "_running_label", "") or getattr(self, "_running_name", "")
+            detail = tr("{progress} nahrávek").format(progress=text) if "/" in text else text
+            chips: tuple[tuple[str, str], ...] = ()
+            summary = ""
+            view = self._plan_view(text)
+            if view is not None:
+                # hodnocení nebo norma s víc úlohami: jedna věc, ne dávka na úlohu
+                title, detail, chips, summary, text = view
+            self.home_page.set_running(title, detail, chips, summary)
             self.home_page.set_queue(rows, self._queue_finish(rows))
             self.runs_page.set_running(
-                getattr(self, "_running_label", "") or getattr(self, "_running_name", ""),
-                tr("{progress} nahrávek").format(progress=text) if "/" in text else text,
-                getattr(self, "_running_dir", None),
+                title, detail, getattr(self, "_running_dir", None), chips, summary
             )
         else:
             self.home_page.clear_running()
             self.runs_page.clear_running()
         progress = parse_progress(text) if text else None
         badge = text.split()[0] if progress is not None else text
-        if self._queue:
-            badge = f"{badge} +{len(self._queue)}" if badge else f"+{len(self._queue)}"
-            text = f"{text} (+{len(self._queue)})" if text else f"+{len(self._queue)}"
+        if rows:  # počet řádků fronty: zbylé úlohy běžícího hodnocení se nepočítají
+            badge = f"{badge} +{len(rows)}" if badge else f"+{len(rows)}"
+            text = f"{text} (+{len(rows)})" if text else f"+{len(rows)}"
         self.nav.set_badge(PAGE_RUN, badge, progress)
         self.setWindowTitle(f"{text} · {self._base_title}" if text else self._base_title)
 
@@ -1296,8 +1303,8 @@ class MainWindow(QMainWindow):
                 tr("Zařadit do fronty"),
                 tr(
                     "Právě běží: {running}.\n"
-                    "Zařadit {n} dávek do fronty? Spustí se samy, až běžící dávka skončí."
-                ).format(running=self._running_name, n=len(jobs)),
+                    "Zařadit {name} do fronty? Spustí se, až běžící výpočet skončí."
+                ).format(running=self._running_name, name=self._queue_title(jobs[0])),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             )
@@ -1306,9 +1313,7 @@ class MainWindow(QMainWindow):
             self._queue.extend(jobs)
             self._show_queue()
             self.statusBar().showMessage(
-                tr("Zařazeno do fronty: {n} dávek, ve frontě celkem {total}.").format(
-                    n=len(jobs), total=len(self._queue)
-                ),
+                tr("Zařazeno do fronty: {name}.").format(name=self._queue_title(jobs[0])),
                 8000,
             )
             if home_when_queued:
@@ -2106,9 +2111,9 @@ class MainWindow(QMainWindow):
                 self,
                 tr("Vyndat z fronty"),
                 tr(
-                    "Vyndat z fronty {n} dávek? Rozpracované hodnocení nebo normu "
+                    "Vyndat z fronty {name} (úloh: {n})? Rozpracované hodnocení nebo normu "
                     "půjde později dopočítat."
-                ).format(n=len(valid)),
+                ).format(name=self._queue_title(self._queue[valid[-1]]), n=len(valid)),
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
@@ -2120,7 +2125,10 @@ class MainWindow(QMainWindow):
         """Fronta po řádcích Domů: po sobě jdoucí dávky jednoho plánu = jeden řádek."""
         entries: list[QueueEntry] = []
         groups: list[list[int]] = []
+        mates = {id(job) for job in self._plan_mates()}
         for i, job in enumerate(self._queue):
+            if id(job) in mates:
+                continue  # zbylé úlohy běžícího hodnocení či normy ukazuje pruh „právě běží“
             prev = self._queue[groups[-1][0]] if groups else None
             same_plan = (
                 prev is not None
@@ -2189,10 +2197,132 @@ class MainWindow(QMainWindow):
         running = self.run_page.remaining_seconds() if self.run_page.runner.running else 0.0
         if running is None:
             return ""
+        for job in self._plan_mates():  # zbylé úlohy běžícího hodnocení ve frontě vidět nejsou
+            estimate = self._job_seconds(job)
+            if estimate is None:
+                return ""
+            running += estimate
         total = running + sum(e.seconds or 0.0 for e in entries)
         return (dt.datetime.now() + dt.timedelta(seconds=total)).strftime("%H:%M")
 
+    # --- běžící hodnocení nebo norma jako jedna věc -----------------------------------
+
+    def _plan_mates(self) -> list[Job]:
+        """Čekající dávky téhož hodnocení či normy, jako je ta, která právě běží."""
+        job = getattr(self, "_running_job", None)
+        if job is None or job.plan is None:
+            return []
+        key = (job.plan_kind, job.plan)
+        return [j for j in self._queue if (j.plan_kind, j.plan) == key]
+
+    def _plan_parts(self) -> tuple[list[tuple[str, int, str]], Job, list[Job]] | None:
+        """Hotové úlohy (název, nahrávek, stav), běžící dávka a čekající úlohy plánu;
+        None u běžného běhu a u plánu s jedinou úlohou."""
+        job = getattr(self, "_running_job", None)
+        if job is None or job.plan is None:
+            return None
+        done = getattr(self, "_plan_done", {}).get((job.plan_kind, job.plan), [])
+        mates = self._plan_mates()
+        if not done and not mates:
+            return None
+        return done, job, mates
+
+    @staticmethod
+    def _job_task_label(job: Job) -> str:
+        return tasks.label(task_of_key(job.plan_task) or job.proto.task)
+
+    def _plan_overall(self, processed: int, total: int) -> tuple[int, int] | None:
+        """Nahrávky celého běžícího hodnocení či normy (hotovo, celkem)."""
+        parts = self._plan_parts()
+        if parts is None:
+            return None
+        done, _job, mates = parts
+        finished = sum(n for _label, n, _state in done)
+        return finished + processed, finished + total + sum(len(j.inputs) for j in mates)
+
+    def _plan_view(
+        self, text: str
+    ) -> tuple[str, str, tuple[tuple[str, str], ...], str, str] | None:
+        """Pruh „právě běží“ pro hodnocení či normu s víc úlohami: název, „úloha 2 ze 4 ·
+        DDK · 1/2 nahrávek“, úlohy se stavem, souhrn celku a postup celku pro lištu."""
+        parts = self._plan_parts()
+        if parts is None:
+            return None
+        done, job, mates = parts
+        chips = tuple(
+            [(label, state) for label, _n, state in done]
+            + [(self._job_task_label(job), "run")]
+            + [(self._job_task_label(j), "wait") for j in mates]
+        )
+        detail = tr("úloha {i} ze {n} · {task}").format(
+            i=len(done) + 1, n=len(chips), task=self._job_task_label(job)
+        )
+        if "/" in text:
+            detail += " · " + tr("{progress} nahrávek").format(progress=text)
+        elif text:
+            detail += " · " + text
+        processed, total = 0, len(job.inputs)
+        head = text.split()[0] if text.split() else ""
+        if parse_progress(text) is not None:  # „1/2“ = hotové a všechny nahrávky dávky
+            processed, total = (int(float(part)) for part in head.split("/", 1))
+        overall = self._plan_overall(processed, total) or (processed, total)
+        summary = tr("{done} z {total} nahrávek").format(done=overall[0], total=overall[1])
+        finish = self._plan_finish(mates)
+        if finish:
+            summary += " · " + tr("hotovo kolem <b>{time}</b>").format(time=finish)
+        return self._queue_title(job), detail, chips, summary, f"{overall[0]}/{overall[1]}"
+
+    def _plan_finish(self, mates: list[Job]) -> str:
+        """HH:MM, kdy doběhne celé běžící hodnocení či norma; prázdné, když něco neznáme."""
+        if not self.run_page.runner.running:
+            return ""
+        seconds = self.run_page.remaining_seconds()
+        for job in mates:
+            estimate = self._job_seconds(job)
+            if seconds is None or estimate is None:
+                return ""
+            seconds += estimate
+        if seconds is None:
+            return ""
+        return (dt.datetime.now() + dt.timedelta(seconds=seconds)).strftime("%H:%M")
+
+    def _plan_closed(self, state: contract.BatchState, ok: bool, cancelled: bool) -> None:
+        """Konec dávky hodnocení či normy: zapamatuje hotovou úlohu pro štítky, dokud
+        čekají další; Zrušit… ruší celé hodnocení, zbylé úlohy z fronty vypadnou."""
+        job = getattr(self, "_running_job", None)
+        self._running_job = None
+        if job is None or job.plan is None:
+            return
+        key = (job.plan_kind, job.plan)
+        if cancelled:
+            self._queue[:] = [j for j in self._queue if (j.plan_kind, j.plan) != key]
+        if any((j.plan_kind, j.plan) == key for j in self._queue):
+            self._plan_done.setdefault(key, []).append(
+                (
+                    self._job_task_label(job),
+                    state.total or len(job.inputs),
+                    "done" if ok else "error",
+                )
+            )
+        else:
+            self._plan_done.pop(key, None)
+        self._show_queue()
+
+    def _update_cancel_note(self) -> None:
+        """Věta do potvrzení Zrušit…: u hodnocení či normy se ruší i čekající úlohy."""
+        job = getattr(self, "_running_job", None)
+        mates = self._plan_mates()
+        self.run_page.cancel_note = (
+            tr(
+                "Zruší se celé: {name}. Zbývající úlohy ({n}) se nespustí, rozpracované "
+                "půjde později dopočítat."
+            ).format(name=self._queue_title(job), n=len(mates))
+            if job is not None and mates
+            else ""
+        )
+
     def _show_queue(self) -> None:
+        self._update_cancel_note()
         self.run_page.set_queue([job.title() for job in self._queue])
         self._queue_rows = self._queue_entries()
         self.runs_page.set_queue(self._queue_rows)  # stejné řádky jako na Domů
@@ -2214,6 +2344,9 @@ class MainWindow(QMainWindow):
             and self.runs_page.tab() == PROGRESS
         )
         self._hide_done_offer()
+        # další úloha téhož hodnocení či normy: nic se nehlásí, pruh jen přejde dál
+        continues = job.plan is not None and (job.plan_kind, job.plan) in self._plan_done
+        self._running_job = job
         proto, inputs = job.proto, job.inputs
         stamp = dt.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         slug = proto.slug()  # klíč statistik; složka se jmenuje podle názvu běhu, je-li
@@ -2334,9 +2467,12 @@ class MainWindow(QMainWindow):
             self.runs_page.show_running(run_dir)
         elif watching:
             self.runs_page.show_running(run_dir)
-        else:
+        elif not continues:
             self.statusBar().showMessage(
-                tr("Začala další dávka: {name}").format(name=job.title()), 8000
+                tr("Začal další výpočet: {name}").format(
+                    name=self._queue_title(job) if job.plan is not None else job.title()
+                ),
+                8000,
             )
         self.run_page.start(
             argv,
@@ -2374,6 +2510,7 @@ class MainWindow(QMainWindow):
 
     def _batch_finished(self, state: contract.BatchState, code: int, cancelled: bool) -> None:
         self._after_batch_page = PAGE_RESULTS
+        self._plan_closed(state, code == 0 and not cancelled, cancelled)
         run_dir = getattr(self, "_running_dir", None)
         if run_dir is not None and run_dir.is_dir():
             if cancelled:

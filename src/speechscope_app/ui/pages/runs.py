@@ -69,7 +69,7 @@ from ..widgets.inputs import JoinedButtons
 from ..widgets.menu import Menu
 from ..widgets.run_history import STATUS_ROLES, Entry, _format_seconds, entry_contains
 from .compare import ComparePage
-from .home import QueueEntry, RecentEntry, queue_row
+from .home import QueueEntry, RecentEntry, TaskChips, queue_row
 from .results import ResultsPage
 from .run import RunPage
 
@@ -262,6 +262,8 @@ class RunsPage(QWidget):
         self.run_cancel_btn.clicked.connect(lambda: self.run_page.confirm_cancel())
         row.addWidget(self.run_cancel_btn)
         rc.addLayout(row)
+        self.run_tasks = TaskChips()  # úlohy běžícího hodnocení či normy se stavem
+        rc.addWidget(self.run_tasks)
         self.run_bar = QProgressBar()
         self.run_bar.setTextVisible(False)
         self.run_bar.setFixedHeight(8)
@@ -714,18 +716,32 @@ class RunsPage(QWidget):
 
     # --- běží a ve frontě --------------------------------------------------------------
 
-    def set_running(self, title: str, detail: str, run_dir: Path | None) -> None:
+    def set_running(
+        self,
+        title: str,
+        detail: str,
+        run_dir: Path | None,
+        chips: tuple[tuple[str, str], ...] = (),
+        summary: str = "",
+    ) -> None:
+        """Běžící výpočet; u hodnocení či normy s víc úlohami štítky úloh a souhrn celku."""
         self._live_dir = run_dir
         self.run_title.setText(title)
         self.run_detail.setText(detail)
+        self.run_tasks.set(chips, summary)
         self.run_cancel_btn.setEnabled(True)
         self.run_open_btn.setEnabled(True)
         self.running_card.show()
         self._update_detail_chrome()
 
-    def set_progress(self, done: int, total: int) -> None:
-        self.run_bar.setRange(0, max(1, total))
-        self.run_bar.setValue(done)
+    def set_progress(
+        self, done: int, total: int, overall: tuple[int, int] | None = None
+    ) -> None:
+        """Postup běžící dávky; `overall` = nahrávky celého hodnocení či normy pro pruh
+        nahoře (řádek běhu v tabulce ukazuje dál svou dávku)."""
+        bar_done, bar_total = overall or (done, total)
+        self.run_bar.setRange(0, max(1, bar_total))
+        self.run_bar.setValue(bar_done)
         text = f"{done}/{total}" if done != total else str(total)
         for bar, count, item in getattr(self, "_live_cells", []):
             bar.setRange(0, max(1, total))
@@ -737,6 +753,7 @@ class RunsPage(QWidget):
         self._live_dir = None
         self.run_title.setText("")
         self.run_detail.setText(tr("nic neběží"))
+        self.run_tasks.set(())
         self.run_bar.setValue(0)
         self.run_cancel_btn.setEnabled(False)
         self.run_open_btn.setEnabled(False)
@@ -757,8 +774,8 @@ class RunsPage(QWidget):
                 )
                 self.queue_rows.addWidget(row)
                 self._queue_row_widgets.append(row)
-            count = sum(len(e.indices) or 1 for e in entries)
-            self.queue_title.setText(tr("Ve frontě · {n}").format(n=count))
+            # počet řádků, ne dávek: hodnocení se čtyřmi úlohami je ve frontě jednou
+            self.queue_title.setText(tr("Ve frontě · {n}").format(n=len(entries)))
         for widget in self._queue_widgets:
             widget.setVisible(bool(entries))
         self.running_card.setVisible(bool(entries) or self._live_dir is not None)
